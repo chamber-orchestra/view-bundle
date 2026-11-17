@@ -5,10 +5,10 @@
 - Bundle entry point is `src/ChamberOrchestraViewBundle.php`; shared helpers sit in `src/Utils/` and `src/PropertyAccessor/`.
 - Tests belong in `tests/` (autoloaded as `Tests\`); tools are in `bin/` (`bin/phpunit`).
 - Autoloading is PSR-4; place new modules inside `src/` with matching namespaces.
-- Requirements: PHP 8.5+, Symfony 8.0 components, `doctrine/common` ^3.5.
+- Requirements: PHP 8.5+, Symfony 8.2 components, `doctrine/common` ^3.5.
 
 ## Build, Test, and Development Commands
-- Install dependencies: `composer install` (PHP 8.4+, Symfony 8.0 components).
+- Install dependencies: `composer install` (PHP 8.4+, Symfony 8.2 components).
 - Run the suite: `./bin/phpunit` (uses `phpunit.xml.dist`). Add `--filter ClassNameTest` or `--filter testMethodName` to scope.
 - `composer test` is an alias for `./bin/phpunit`.
 - Quick lint: `php -l path/to/File.php`; keep code PSR-12 even though no fixer is bundled.
@@ -37,4 +37,4 @@
 ## Security & Configuration Tips
 - Ensure `APP_DEBUG=false` in production so `PropertyAccessor::createCache` is used; clear caches when updating view schemas.
 - Validate any user-derived data before it enters Views; Views should remain serialization-only layers.
-- Keep dependencies up to date with `composer update` only when needed and verify against supported Symfony 8.0 constraints.
+- Keep dependencies up to date with `composer update` only when needed and verify against supported Symfony 8.2 constraints.

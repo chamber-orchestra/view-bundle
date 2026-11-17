@@ -5,13 +5,13 @@
 [![Total Downloads](https://img.shields.io/packagist/dt/chamber-orchestra/view-bundle.svg)](https://packagist.org/packages/chamber-orchestra/view-bundle)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![PHP 8.5+](https://img.shields.io/badge/PHP-8.5%2B-777BB4.svg)](https://www.php.net/)
-[![Symfony 8.0](https://img.shields.io/badge/Symfony-8.0-000000.svg)](https://symfony.com/)
+[![Symfony 8.2](https://img.shields.io/badge/Symfony-8.2-000000.svg)](https://symfony.com/)
 
 # ChamberOrchestra View Bundle
 
 A Symfony bundle that provides a **typed view layer for JSON API responses**. Define response shapes as PHP classes, return them from controllers, and let the bundle handle serialization automatically — no manual `JsonResponse` construction needed.
 
-Built for **Symfony 8.0** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
+Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
 
 ## Key Features
 
@@ -26,7 +26,7 @@ Built for **Symfony 8.0** and **PHP 8.5+**, the bundle eliminates boilerplate in
 ## Requirements
 
 - PHP 8.5+
-- Symfony 8.0 components (http-kernel, serializer, property-access, dependency-injection, config, framework-bundle)
+- Symfony 8.2 components (http-kernel, serializer, property-access, dependency-injection, config, framework-bundle)
 - doctrine/common ^3.5
 
 ## Installation
