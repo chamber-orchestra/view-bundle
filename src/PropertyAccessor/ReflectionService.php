@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace ChamberOrchestra\ViewBundle\PropertyAccessor;
 
-use Doctrine\Common\Util\ClassUtils;
+use ChamberOrchestra\ViewBundle\Utils\RealClass;
 
 class ReflectionService
 {
@@ -57,7 +57,7 @@ class ReflectionService
     public function getReflectionProperty(string|object $class, string $propertyPath): ?\ReflectionProperty
     {
         /** @var class-string $className */
-        $className = \is_object($class) ? ClassUtils::getClass($class) : $class;
+        $className = \is_object($class) ? RealClass::of($class) : $class;
 
         return $this->getReflectionProperties($className)[$propertyPath] ?? null;
     }

@@ -35,7 +35,6 @@
     "symfony/property-access": "8.2.*",
     "symfony/dependency-injection": "8.2.*",
     "symfony/config": "8.2.*",
-    "doctrine/common": "^3.5",
     "symfony/framework-bundle": "^8.2",
     "symfony/runtime": "^8.2"
   },

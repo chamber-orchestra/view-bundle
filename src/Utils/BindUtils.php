@@ -19,7 +19,6 @@ use ChamberOrchestra\ViewBundle\View\CachedView;
 use ChamberOrchestra\ViewBundle\View\IterableView;
 use ChamberOrchestra\ViewBundle\View\SourceCacheSignatureInterface;
 use ChamberOrchestra\ViewBundle\View\ViewInterface;
-use Doctrine\Common\Util\ClassUtils;
 use Doctrine\Persistence\Proxy;
 use Symfony\Component\PropertyAccess\Exception\UninitializedPropertyException;
 use Symfony\Component\PropertyAccess\PropertyAccessor;
@@ -278,8 +277,8 @@ class BindUtils
      */
     private function getIntersectedProperties(object $target, object $source): array
     {
-        $targetClassName = ClassUtils::getClass($target);
-        $sourceClassName = ClassUtils::getClass($source);
+        $targetClassName = RealClass::of($target);
+        $sourceClassName = RealClass::of($source);
         $cacheKey = $targetClassName.'@'.$sourceClassName;
 
         // 1. Check runtime cache
