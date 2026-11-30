@@ -34,7 +34,7 @@
     "symfony/serializer": "8.1.*",
     "symfony/property-access": "8.1.*",
     "symfony/dependency-injection": "8.1.*",
-    "symfony/config": "8.1.*",
+    "symfony/config": "8.2.*",
     "doctrine/common": "^3.5",
     "symfony/framework-bundle": "^8.1",
     "symfony/runtime": "^8.1"
