@@ -62,7 +62,7 @@ final class CachedView implements CachedViewInterface
 
     public function getCacheSignature(): string
     {
-        return \json_encode(['view', $this->viewClass, $this->viewClass::createCacheSignature($this->source), $this->variation], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+        return \json_encode(['view', $this->viewClass, \bin2hex($this->viewClass::createCacheSignature($this->source)), null !== $this->variation ? \bin2hex($this->variation) : null], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
     }
 
     public function getTtl(): ?int

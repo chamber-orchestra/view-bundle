@@ -29,6 +29,16 @@ final class CachedViewTest extends TestCase
         self::assertSame(0, SignedUserView::$constructed, 'The view must not be built to compute the signature');
     }
 
+    public function testBinarySignatureDoesNotThrow(): void
+    {
+        $source = new CachedViewSourceEntity(7, 'Alice');
+
+        $a = new CachedView($source, BinarySignatureView::class, variation: "\xff\xfe")->getCacheSignature();
+        $b = new CachedView($source, BinarySignatureView::class, variation: "\xff\xfd")->getCacheSignature();
+
+        self::assertNotSame($a, $b);
+    }
+
     public function testViewClassesWithTheSameSourceSignatureDoNotShareAnEntry(): void
     {
         $source = new CachedViewSourceEntity(7, 'Alice');
@@ -137,5 +147,13 @@ final class SameSignatureOtherView extends View implements SourceCacheSignatureI
         \assert($source instanceof CachedViewSourceEntity);
 
         return 'user_'.$source->id;
+    }
+}
+
+final class BinarySignatureView extends View implements SourceCacheSignatureInterface
+{
+    public static function createCacheSignature(object $source): string
+    {
+        return \hash('sha256', 'x', true);
     }
 }

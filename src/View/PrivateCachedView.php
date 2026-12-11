@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 namespace ChamberOrchestra\ViewBundle\View;
 
+use ChamberOrchestra\ViewBundle\Security\SecurityBridge;
+
 /**
  * A CachedView for private payloads — responses that vary per viewing context,
  * in the spirit of Cache-Control "private". The current security user's identity
@@ -28,7 +30,8 @@ namespace ChamberOrchestra\ViewBundle\View;
  * as null, so a user whose identifier is "anonymous" or a locale named "default" never
  * reads them.
  *
- * Only the user identity and the locale are keyed. Anything else that changes the payload
+ * Only the user class, the user identity and the locale are keyed (the class separates
+ * firewalls/providers that reuse identifiers). Anything else that changes the payload
  * (tenant, roles, ACL/voter decisions) must be passed as $variation.
  *
  * Private entries multiply per user × locale × entity; they expire after the
@@ -61,8 +64,13 @@ final class PrivateCachedView implements CachedViewInterface
 
     public function getCacheSignature(): string
     {
+        $user = SecurityBridge::getUser();
+        $identifier = $user?->getUserIdentifier();
+        $locale = self::getLocale();
+
+        // user class separates firewalls/providers that share identifiers; hex keeps binary values JSON-safe
         return \json_encode(
-            ['private', $this->inner->getCacheSignature(), self::getUserIdentifier(), self::getLocale()],
+            ['private', $this->inner->getCacheSignature(), null !== $user ? $user::class : null, null !== $identifier ? \bin2hex($identifier) : null, null !== $locale ? \bin2hex($locale) : null],
             \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES,
         );
     }

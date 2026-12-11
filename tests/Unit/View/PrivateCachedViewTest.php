@@ -77,6 +77,31 @@ final class PrivateCachedViewTest extends TestCase
         self::assertCount(4, \array_unique($signatures), 'Each user x locale combination must have an isolated entry');
     }
 
+    public function testNonUtf8UserIdentifierAndLocaleDoNotThrow(): void
+    {
+        $view = new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivateCachedItemView::class);
+
+        $this->authenticate("us\xffer1");
+        $a = $view->getCacheSignature();
+        $this->authenticate("us\xffer2");
+
+        self::assertNotSame($a, $view->getCacheSignature());
+    }
+
+    public function testUserClassIsPartOfTheSignature(): void
+    {
+        $view = new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivateCachedItemView::class);
+
+        $this->authenticate('john');
+        $inMemory = $view->getCacheSignature();
+
+        $storage = new TokenStorage();
+        $storage->setToken(new UsernamePasswordToken(new OtherProviderUser('john'), 'admin'));
+        SecurityBridge::setTokenStorage($storage);
+
+        self::assertNotSame($inMemory, $view->getCacheSignature());
+    }
+
     public function testUserChangesTheSignatureIndependentlyOfLocale(): void
     {
         $view = new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivateCachedItemView::class);
@@ -351,5 +376,26 @@ final class PrivateListItemView extends View implements SourceCacheSignatureInte
         \assert($source instanceof PrivateCachedEntity);
 
         return \sprintf('private_list_item_%d_%s', $source->id, $source->version);
+    }
+}
+
+final class OtherProviderUser implements \Symfony\Component\Security\Core\User\UserInterface
+{
+    public function __construct(private readonly string $id)
+    {
+    }
+
+    public function getRoles(): array
+    {
+        return [];
+    }
+
+    public function eraseCredentials(): void
+    {
+    }
+
+    public function getUserIdentifier(): string
+    {
+        return $this->id;
     }
 }
