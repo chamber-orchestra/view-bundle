@@ -238,7 +238,7 @@ public function show(Article $article): PrivateCachedView
 }
 ```
 
-Under the hood, `SetSecuritySubscriber` injects the token storage into `SecurityBridge` and `SetLocalisationSubscriber` injects the request stack into `LocalisationBridge` on every request (mirroring `SetVersionSubscriber`/`BindUtils`); `SecurityAwareTrait` / `LocalisationAwareTrait` expose them to views as `self::getUser()`, `self::getUserIdentifier()` and `self::getLocale()`. Without `symfony/security` (or before authentication) the user resolves to a single shared `anonymous` entry; without a request (CLI) the locale resolves to a `default` entry. Private entries multiply per user × locale × entity; they expire after the configured `default_ttl` (one day by default), and a shorter per-descriptor TTL is worth setting for high-cardinality endpoints. `PrivateCachedView` also works as a collection entry, exactly like `CachedView`. For custom scoping (only user, only locale, tenant id, …), put the relevant aware-traits directly into the view's `createCacheSignature()` and return a plain `CachedView`.
+Under the hood, `SetSecuritySubscriber` injects the token storage into `SecurityBridge` and `SetLocalisationSubscriber` injects the request stack into `LocalisationBridge` on every request (mirroring `SetVersionSubscriber`/`BindUtils`); `SecurityAwareTrait` / `LocalisationAwareTrait` expose them to views as `self::getUser()`, `self::getUserIdentifier()` and `self::getLocale()`. Without `symfony/security` (or before authentication) guests share one guest entry; without a request (CLI) the locale resolves to one no-locale entry. Both are encoded as `null` in the key, so a user whose identifier is `anonymous` or a locale literally named `default` never reads them. Private entries multiply per user × locale × entity; they expire after the configured `default_ttl` (one day by default), and a shorter per-descriptor TTL is worth setting for high-cardinality endpoints. `PrivateCachedView` also works as a collection entry, exactly like `CachedView`. For custom scoping (only user, only locale, tenant id, …), put the relevant aware-traits directly into the view's `createCacheSignature()` and return a plain `CachedView`.
 
 The bridges are safe under long-running runtimes (FrankenPHP worker mode, RoadRunner, Swoole): they hold *services* (token storage, request stack), never a resolved user or locale, and resolve at call time. Symfony resets the token storage and pops the request stack between worker requests, so nothing can leak into the next request even though the static references survive.
 
@@ -261,6 +261,18 @@ new IterableView($articles, fn (object $a): PrivateCachedView => new PrivateCach
 Setting `response_cache.enabled: false` (e.g. in `config/packages/dev/`) turns all response caching into a transparent pass-through — everything is built and serialized on every request.
 
 Whether caching pays off depends on the pool and the payload: a hit costs a pool lookup, flat in payload size, so cache large or expensive payloads — a tiny 5-property payload rebuilds faster than any out-of-process pool can answer. See the [benchmark results](#results) below for the full comparison across pools and caching modes.
+
+### Cache keys, variation and invalidation
+
+A cache key is a hash of structured components, never of a delimiter-joined string:
+
+- `CachedView`: `[view class, source signature, variation]` — different view classes never share an entry, even when their `createCacheSignature()` results are equal.
+- `PrivateCachedView`: `[CachedView key, user identifier or null, locale or null]`.
+- Per-item (normalized) entries additionally include the serialization format and the serializer context (groups etc.). Only scalars/arrays/null in the context are keyed; a context holding an object, closure or resource is **not cached at all** (it cannot be keyed safely).
+
+The bundle does not inspect ACL or voters. Whatever else changes the payload — a tenant, a role set, a feature flag — must be passed as the explicit `variation` argument (`new CachedView($a, ArticleView::class, variation: 'tenant:'.$tenantId)`; `PrivateCachedView` takes the same argument), or the view must not be cached. Invalidation is by signature (change the source state in `createCacheSignature()`), by TTL, or by deleting/clearing the pool entries; `ViewResponseCache::KEY_VERSION` is part of every key and is bumped when the stored format changes (all older entries are then simply orphaned and expire by TTL).
+
+Stampede protection: when the configured pool is a Symfony cache pool (implements `Symfony\Contracts\Cache\CacheInterface`, as every `cache.app`/Redis/filesystem adapter does) a miss is computed under the pool's lock with early expiration, so concurrent requests produce the payload once. Note that Symfony disables the lock wrapper under the CLI SAPI; it is active under FPM/web SAPIs. A plain PSR-6 pool keeps the unprotected get-or-produce path.
 
 ## Architecture
 
@@ -288,7 +300,7 @@ The bundle includes a two-phase optimization strategy for production environment
 ### Phase 2: Build-Time Cache Warming
 
 - `ViewMetadataCacheWarmer` pre-computes view property metadata at build time
-- `BindUtilsCacheWarmer` pre-computes property mappings (uses `#[BindsFrom]` for targeted source classes, falls back to N² pairs)
+- `BindUtilsCacheWarmer` pre-computes property mappings (uses `#[BindsFrom]` for targeted source classes, falls back to N² pairs). `#[BindsFrom]` is the warm-up mechanism: declare the source classes there so only those pairs are warmed
 - Generated opcache-optimized PHP files stored in `kernel.share_dir`
 - Cache files are versioned with `container.build_id` for safe deployments
 - 60-80% reduction in reflection overhead on production requests
