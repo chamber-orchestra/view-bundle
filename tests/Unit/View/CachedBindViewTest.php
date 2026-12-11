@@ -46,8 +46,18 @@ final class CachedBindViewTest extends TestCase
         $source = new CachedBindSourceEntity();
         $view = new CachedBindUserView($source);
 
-        self::assertSame('user_7', $view->getCacheSignature());
+        self::assertSame(\json_encode(['bind', CachedBindUserView::class, \bin2hex('user_7')], \JSON_UNESCAPED_SLASHES), $view->getCacheSignature());
         self::assertNull($view->name, 'Computing the signature must not trigger binding');
+    }
+
+    public function testViewClassesSharingASignatureGetDistinctCacheSignatures(): void
+    {
+        $source = new CachedBindSourceEntity();
+
+        self::assertNotSame(
+            new CachedBindFullView($source)->getCacheSignature(),
+            new CachedBindSmallView($source)->getCacheSignature(),
+        );
     }
 
     public function testBindSyncsOnceAndIsIdempotent(): void
@@ -107,4 +117,22 @@ final class CachedBindUserView extends CachedBindView
 
         return 'user_'.$source->getId();
     }
+}
+
+abstract class CachedBindSharedSignatureView extends CachedBindView
+{
+    public static function createCacheSignature(object $source): string
+    {
+        \assert($source instanceof CachedBindSourceEntity);
+
+        return 'shared_'.$source->getId();
+    }
+}
+
+final class CachedBindFullView extends CachedBindSharedSignatureView
+{
+}
+
+final class CachedBindSmallView extends CachedBindSharedSignatureView
+{
 }

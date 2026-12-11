@@ -46,7 +46,8 @@ abstract class CachedBindView extends BindView implements CacheableViewInterface
 
     final public function getCacheSignature(): string
     {
-        return static::createCacheSignature($this->bindSource);
+        // hex keeps raw binary signatures JSON-safe; the class keeps views sharing createCacheSignature apart
+        return \json_encode(['bind', static::class, \bin2hex(static::createCacheSignature($this->bindSource))], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
     }
 
     /**
