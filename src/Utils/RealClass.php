@@ -27,7 +27,9 @@ final class RealClass
         $class = $object::class;
         $position = \strrpos($class, self::PROXY_MARKER);
 
-        /* @var class-string */
-        return false === $position ? $class : \substr($class, $position + \strlen(self::PROXY_MARKER));
+        /** @var class-string $real */
+        $real = false === $position ? $class : \substr($class, $position + \strlen(self::PROXY_MARKER));
+
+        return $real;
     }
 }

@@ -57,34 +57,47 @@ readonly class ReflectionPropertyAccessor implements PropertyAccessorInterface
             if (!$this->isIntercepted($e, $objectOrArray, $propertyPath)) {
                 throw $e;
             }
-            if (null === $property = $this->getReflectionProperty($objectOrArray, (string) $propertyPath)) {
+            // Only fall back when reflection can really read the value: an uninitialised or
+            // write-only (set hook without get hook) property would raise a raw \Error
+            $property = $this->getReflectionProperty($objectOrArray, (string) $propertyPath);
+            if (!\is_object($objectOrArray) || null === $property || !$this->isReflectionReadable($property, $objectOrArray)) {
                 throw $e;
             }
-
-            \assert(\is_object($objectOrArray));
 
             return $property->getValue($objectOrArray);
         }
     }
 
     /**
-     * @param object|iterable<mixed> $objectOrArray
+     * Writes go through the decorated accessor only (setter or public property), so this is its
+     * answer: a reflection-visible property that setValue() cannot write (readonly, private,
+     * private(set), get-only hook) is not writable.
      *
-     * @throws \ReflectionException
+     * @param object|iterable<mixed> $objectOrArray
      */
     public function isWritable(object|iterable $objectOrArray, string|PropertyPathInterface $propertyPath): bool
     {
-        return $this->decorated->isWritable($objectOrArray, $propertyPath) || $this->propertyExists($objectOrArray, $propertyPath);
+        return $this->decorated->isWritable($objectOrArray, $propertyPath);
     }
 
     /**
+     * Readable through the decorated accessor, or through reflection for non-public properties
+     * that hold a value (initialised, or backed by a get hook). Uninitialised and write-only
+     * properties are not readable.
+     *
      * @param object|iterable<mixed> $objectOrArray
      *
      * @throws \ReflectionException
      */
     public function isReadable(object|iterable $objectOrArray, string|PropertyPathInterface $propertyPath): bool
     {
-        return $this->decorated->isReadable($objectOrArray, $propertyPath) || $this->propertyExists($objectOrArray, $propertyPath);
+        if ($this->decorated->isReadable($objectOrArray, $propertyPath)) {
+            return true;
+        }
+
+        $property = $this->getReflectionProperty($objectOrArray, (string) $propertyPath);
+
+        return \is_object($objectOrArray) && null !== $property && $this->isReflectionReadable($property, $objectOrArray);
     }
 
     /**
@@ -97,14 +110,17 @@ readonly class ReflectionPropertyAccessor implements PropertyAccessorInterface
         return $this->decorated->isReadable($objectOrArray, $propertyPath);
     }
 
-    /**
-     * @param object|iterable<mixed> $objectOrArray
-     *
-     * @throws \ReflectionException
-     */
-    private function propertyExists(object|iterable $objectOrArray, string|PropertyPathInterface $propertyPath): bool
+    private function isReflectionReadable(\ReflectionProperty $property, object $object): bool
     {
-        return null !== $this->getReflectionProperty($objectOrArray, (string) $propertyPath);
+        if ($property->isStatic()) {
+            return false;
+        }
+
+        if ($property->hasHook(\PropertyHookType::Get)) {
+            return true;
+        }
+
+        return !$property->isVirtual() && $property->isInitialized($object);
     }
 
     /**

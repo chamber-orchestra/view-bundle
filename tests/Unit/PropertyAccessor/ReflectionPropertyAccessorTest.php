@@ -118,6 +118,7 @@ class ReflectionPropertyAccessorTest extends TestCase
         $accessor->expects(self::once())->method('getValue')->willThrowException($exception);
 
         $property = $this->createMock(\ReflectionProperty::class);
+        $property->method('isInitialized')->willReturn(true);
         $property->expects(self::once())->method('getValue')->with($class)->willReturn($result = 'result');
 
         $reflectionService = $this->createMock(ReflectionService::class);
@@ -152,6 +153,7 @@ class ReflectionPropertyAccessorTest extends TestCase
         $accessor->expects(self::once())->method('getValue')->willThrowException($exception);
 
         $property = $this->createMock(\ReflectionProperty::class);
+        $property->method('isInitialized')->willReturn(true);
         $property->expects(self::exactly((int) !$throw))->method('getValue');
 
         $reflectionService = $this->createMock(ReflectionService::class);
@@ -192,88 +194,45 @@ class ReflectionPropertyAccessorTest extends TestCase
         new ReflectionPropertyAccessor($accessor, $reflectionService)->getValue($class, $path);
     }
 
-    #[DataProvider('getTestIsWritableData')]
-    public function testIsWritable(bool $isWritable, bool $hasProperty, bool $expected): void
+    public function testIsWritableDelegatesToTheDecoratedAccessor(): void
     {
         $class = new \stdClass();
-        $path = 'path';
 
-        $accessor = $this->createMock(PropertyAccessorInterface::class);
-        $accessor->expects(self::once())->method('isWritable')->with($class, $path)->willReturn($isWritable);
+        foreach ([true, false] as $expected) {
+            $accessor = $this->createMock(PropertyAccessorInterface::class);
+            $accessor->expects(self::once())->method('isWritable')->with($class, 'path')->willReturn($expected);
 
-        $property = $this->createStub(\ReflectionProperty::class);
+            $reflectionService = $this->createMock(ReflectionService::class);
+            $reflectionService->expects(self::never())->method('getReflectionProperty');
 
-        $reflectionService = $this->createMock(ReflectionService::class);
-        $reflectionService
-            ->expects($isWritable ? self::never() : self::once())
-            ->method('getReflectionProperty')
-            ->willReturn($hasProperty ? $property : null);
-
-        $actual = new ReflectionPropertyAccessor($accessor, $reflectionService)->isWritable($class, $path);
-        self::assertEquals($expected, $actual);
+            self::assertSame($expected, new ReflectionPropertyAccessor($accessor, $reflectionService)->isWritable($class, 'path'));
+        }
     }
 
-    public static function getTestIsWritableData(): array
-    {
-        return [
-            [
-                true,
-                false,
-                true,
-            ],
-            [
-                false,
-                false,
-                false,
-            ],
-            [
-                false,
-                true,
-                true,
-            ],
-        ];
-    }
-
-    #[DataProvider('getTestIsReadableData')]
-    public function testIsReadable(bool $isReadable, bool $hasProperty, bool $expected): void
+    public function testIsReadableDoesNotReflectWhenTheDecoratedAccessorCanRead(): void
     {
         $class = new \stdClass();
-        $path = 'path';
 
         $accessor = $this->createMock(PropertyAccessorInterface::class);
-        $accessor->expects(self::once())->method('isReadable')->with($class, $path)->willReturn($isReadable);
-
-        $property = $this->createStub(\ReflectionProperty::class);
+        $accessor->expects(self::once())->method('isReadable')->with($class, 'path')->willReturn(true);
 
         $reflectionService = $this->createMock(ReflectionService::class);
-        $reflectionService
-            ->expects($isReadable ? self::never() : self::once())
-            ->method('getReflectionProperty')
-            ->willReturn($hasProperty ? $property : null);
+        $reflectionService->expects(self::never())->method('getReflectionProperty');
 
-        $actual = new ReflectionPropertyAccessor($accessor, $reflectionService)->isReadable($class, $path);
-        self::assertEquals($expected, $actual);
+        self::assertTrue(new ReflectionPropertyAccessor($accessor, $reflectionService)->isReadable($class, 'path'));
     }
 
-    public static function getTestIsReadableData(): array
+    public function testIsReadableIsFalseWithoutAnyProperty(): void
     {
-        return [
-            [
-                true,
-                false,
-                true,
-            ],
-            [
-                false,
-                false,
-                false,
-            ],
-            [
-                false,
-                true,
-                true,
-            ],
-        ];
+        $class = new \stdClass();
+
+        $accessor = $this->createStub(PropertyAccessorInterface::class);
+        $accessor->method('isReadable')->willReturn(false);
+
+        $reflectionService = $this->createMock(ReflectionService::class);
+        $reflectionService->expects(self::once())->method('getReflectionProperty')->willReturn(null);
+
+        self::assertFalse(new ReflectionPropertyAccessor($accessor, $reflectionService)->isReadable($class, 'path'));
     }
 
     #[DataProvider('getTestIsStrictlyReadableData')]

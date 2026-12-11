@@ -41,7 +41,8 @@ class ReflectionService
         }
 
         if (($parent = $class->getParentClass()) instanceof \ReflectionClass) {
-            $cache = \array_merge($cache, $this->getReflectionProperties($parent));
+            // a redeclaration in the child (hooks, type) must win over the parent's property
+            $cache += $this->getReflectionProperties($parent);
         }
 
         if (\count($this->storage) >= self::MAX_CACHE_SIZE) {
