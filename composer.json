@@ -44,7 +44,8 @@
     "phpstan/phpstan": "^2.2",
     "friendsofphp/php-cs-fixer": "^3.95",
     "phpbench/phpbench": "^1.7",
-    "symfony/security-core": "^8.2"
+    "symfony/security-core": "^8.2",
+    "doctrine/persistence": "^4.0"
   },
   "autoload": {
     "psr-4": {
