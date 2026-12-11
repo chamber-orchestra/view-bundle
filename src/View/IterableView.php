@@ -33,8 +33,15 @@ class IterableView extends View implements NormalizableInterface
             $map = static fn (object $v) => new $map($v);
         }
 
-        $entriesArray = \is_array($entries) ? $entries : \iterator_to_array($entries);
-        $this->entries = \array_values(\array_map($map ?? [static::class, 'map'], $entriesArray));
+        // One pass straight into the final list: no iterator_to_array/array_map/array_values copies,
+        // and generators that repeat keys keep every entry.
+        $map ??= [static::class, 'map'];
+        $mapped = [];
+        foreach ($entries as $entry) {
+            $mapped[] = $map($entry);
+        }
+
+        $this->entries = $mapped;
     }
 
     /**
@@ -53,6 +60,6 @@ class IterableView extends View implements NormalizableInterface
      */
     public function normalize(NormalizerInterface $normalizer, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
-        return $normalizer->normalize($this->entries);
+        return $normalizer->normalize($this->entries, $format, $context);
     }
 }

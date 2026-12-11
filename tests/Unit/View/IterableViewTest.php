@@ -59,6 +59,40 @@ final class IterableViewTest extends TestCase
         new IterableView([new \stdClass()], \stdClass::class);
     }
 
+    public function testGeneratorWithRepeatedKeysKeepsEveryEntry(): void
+    {
+        $generator = (static function (): \Generator {
+            yield 'k' => 1;
+            yield 'k' => 2;
+            yield 'k' => 3;
+        })();
+
+        $view = new IterableView($generator, static fn (int $v): int => $v * 10);
+
+        self::assertSame([10, 20, 30], $view->entries);
+    }
+
+    public function testNonListArrayBecomesAList(): void
+    {
+        $view = new IterableView(['a' => 1, 'b' => 2], static fn (int $v): int => $v);
+
+        self::assertSame([1, 2], $view->entries);
+    }
+
+    public function testNormalizePassesFormatAndContextToEntries(): void
+    {
+        $view = new IterableView([1], static fn (int $v): int => $v);
+
+        $normalizer = $this->createMock(NormalizerInterface::class);
+        $normalizer
+            ->expects(self::once())
+            ->method('normalize')
+            ->with([1], 'json', ['groups' => ['public']])
+            ->willReturn(['ok']);
+
+        self::assertSame(['ok'], $view->normalize($normalizer, 'json', ['groups' => ['public']]));
+    }
+
     public function testNormalizeDelegatesEntries(): void
     {
         $view = new IterableView([1, 2], static fn (int $v) => $v + 1);
