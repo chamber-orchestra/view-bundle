@@ -23,8 +23,13 @@ namespace ChamberOrchestra\ViewBundle\View;
  *
  * The view class itself can read the same context — use SecurityAwareTrait and
  * LocalisationAwareTrait in its constructor for personalised and localised fields
- * — so nothing has to be passed around. Unauthenticated requests share the
- * "anonymous" entries; requests without a locale (CLI) share the "default" ones.
+ * — so nothing has to be passed around. Unauthenticated requests share one guest
+ * entry and requests without a locale (CLI) share one no-locale entry; both are encoded
+ * as null, so a user whose identifier is "anonymous" or a locale named "default" never
+ * reads them.
+ *
+ * Only the user identity and the locale are keyed. Anything else that changes the payload
+ * (tenant, roles, ACL/voter decisions) must be passed as $variation.
  *
  * Private entries multiply per user × locale × entity; they expire after the
  * configured default TTL (one day) — set a shorter per-descriptor TTL for
@@ -35,9 +40,6 @@ final class PrivateCachedView implements CachedViewInterface
     use LocalisationAwareTrait;
     use SecurityAwareTrait;
 
-    private const string ANONYMOUS_IDENTITY = 'anonymous';
-    private const string DEFAULT_LOCALE_ENTRY = 'default';
-
     private readonly CachedView $inner;
 
     /**
@@ -45,21 +47,24 @@ final class PrivateCachedView implements CachedViewInterface
      * @param class-string<SourceCacheSignatureInterface> $viewClass view class providing the signature and the default construction
      * @param callable(): ViewInterface|null              $factory   overrides the default `new $viewClass($source)`
      * @param int|null                                    $ttl       cache lifetime in seconds, null uses the configured default
+     * @param string|null                                 $variation explicit tenant/security context that changes the payload, part of the signature
      */
     public function __construct(
         object $source,
         string $viewClass,
         ?callable $factory = null,
         ?int $ttl = null,
+        ?string $variation = null,
     ) {
-        $this->inner = new CachedView($source, $viewClass, $factory, $ttl);
+        $this->inner = new CachedView($source, $viewClass, $factory, $ttl, $variation);
     }
 
     public function getCacheSignature(): string
     {
-        return $this->inner->getCacheSignature()
-            .'@user:'.(self::getUserIdentifier() ?? self::ANONYMOUS_IDENTITY)
-            .'@locale:'.(self::getLocale() ?? self::DEFAULT_LOCALE_ENTRY);
+        return \json_encode(
+            ['private', $this->inner->getCacheSignature(), self::getUserIdentifier(), self::getLocale()],
+            \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES,
+        );
     }
 
     public function getTtl(): ?int

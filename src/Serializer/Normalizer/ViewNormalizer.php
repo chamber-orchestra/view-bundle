@@ -50,6 +50,8 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
                 $data->getCacheSignature(),
                 $data->getTtl(),
                 fn (): mixed => $this->normalizer->normalize($data->createView(), $format, $context),
+                $format,
+                $context,
             );
 
             return $payload;

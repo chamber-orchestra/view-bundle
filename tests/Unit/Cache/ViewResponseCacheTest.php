@@ -110,6 +110,78 @@ final class ViewResponseCacheTest extends TestCase
         $cache->getNormalized('sig-1', null, static fn (): array => []);
     }
 
+    public function testNormalizedEntriesAreSeparatedByFormatAndContext(): void
+    {
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $produce = static fn (string $v): \Closure => static fn (): string => $v;
+
+        self::assertSame('a', $cache->getNormalized('sig', null, $produce('a'), 'json', ['groups' => ['public']]));
+        self::assertSame('b', $cache->getNormalized('sig', null, $produce('b'), 'json', ['groups' => ['admin']]));
+        self::assertSame('c', $cache->getNormalized('sig', null, $produce('c'), 'xml', ['groups' => ['public']]));
+        self::assertSame('d', $cache->getNormalized('sig', null, $produce('d'), 'json'));
+
+        // same format and context (key order is irrelevant) is a hit
+        self::assertSame('a', $cache->getNormalized('sig', null, $produce('x'), 'json', ['groups' => ['public']]));
+        self::assertSame('e', $cache->getNormalized('sig', null, $produce('e'), 'json', ['a' => 1, 'b' => 2]));
+        self::assertSame('e', $cache->getNormalized('sig', null, $produce('x'), 'json', ['b' => 2, 'a' => 1]));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function unsupportedContextValues(): iterable
+    {
+        yield 'closure' => [static fn (): int => 1];
+        yield 'object' => [new \stdClass()];
+        yield 'nested object' => [['x' => ['y' => new \stdClass()]]];
+        yield 'resource' => [\fopen('php://memory', 'r')];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unsupportedContextValues')]
+    public function testNormalizedEntryWithUnsupportedContextIsNeverCached(mixed $value): void
+    {
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $produced = 0;
+        $produce = static function () use (&$produced): int {
+            return ++$produced;
+        };
+
+        $cache->getNormalized('sig', null, $produce, 'json', ['k' => $value]);
+        $cache->getNormalized('sig', null, $produce, 'json', ['k' => $value]);
+
+        self::assertSame(2, $produced);
+    }
+
+    public function testNormalizedHitDoesNotProduceAgain(): void
+    {
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $produced = 0;
+        $produce = static function () use (&$produced): array {
+            ++$produced;
+
+            return ['id' => 1];
+        };
+
+        $cache->getNormalized('sig', null, $produce, 'json', ['groups' => ['a']]);
+        $cache->getNormalized('sig', null, $produce, 'json', ['groups' => ['a']]);
+
+        self::assertSame(1, $produced);
+    }
+
+    public function testNormalizedWithoutPoolAlwaysProduces(): void
+    {
+        $cache = new ViewResponseCache();
+        $produced = 0;
+        $produce = static function () use (&$produced): int {
+            return ++$produced;
+        };
+
+        $cache->getNormalized('sig', null, $produce, 'json');
+        $cache->getNormalized('sig', null, $produce, 'json');
+
+        self::assertSame(2, $produced);
+    }
+
     private function createPoolExpecting(int $expectedTtl): CacheItemPoolInterface
     {
         $item = $this->createMock(CacheItemInterface::class);

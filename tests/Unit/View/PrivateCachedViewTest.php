@@ -169,6 +169,88 @@ final class PrivateCachedViewTest extends TestCase
         new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivatelessPlainView::class);
     }
 
+    public function testGuestAndUserNamedAnonymousNeverShareAnEntry(): void
+    {
+        $view = new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivateCachedItemView::class);
+
+        $guest = $view->getCacheSignature();
+
+        $this->authenticate('anonymous');
+
+        self::assertNotSame($guest, $view->getCacheSignature());
+    }
+
+    public function testMissingLocaleAndLocaleNamedDefaultNeverShareAnEntry(): void
+    {
+        $view = new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivateCachedItemView::class);
+
+        $noLocale = $view->getCacheSignature();
+
+        $this->switchLocale('default');
+
+        self::assertNotSame($noLocale, $view->getCacheSignature());
+    }
+
+    public function testComponentsContainingSeparatorsCannotForgeAnotherContext(): void
+    {
+        $view = new PrivateCachedView(new PrivateCachedEntity(7, 'v1'), PrivateCachedItemView::class);
+
+        $this->authenticate('alice@locale:de');
+        $this->switchLocale('de');
+        $forgedUser = $view->getCacheSignature();
+
+        $this->authenticate('alice');
+        $this->switchLocale('de@locale:de');
+
+        self::assertNotSame($forgedUser, $view->getCacheSignature());
+    }
+
+    public function testExplicitVariationIsolatesTenants(): void
+    {
+        $entity = new PrivateCachedEntity(7, 'v1');
+        $this->authenticate('alice');
+
+        self::assertNotSame(
+            new PrivateCachedView($entity, PrivateCachedItemView::class, variation: 'tenant:a')->getCacheSignature(),
+            new PrivateCachedView($entity, PrivateCachedItemView::class, variation: 'tenant:b')->getCacheSignature(),
+        );
+    }
+
+    public function testGuestAndAnonymousUserEntriesAreIsolatedInBothFillOrders(): void
+    {
+        $serializer = new Serializer(
+            [new CustomNormalizer(), new ViewNormalizer(new ViewMetadataFactory(), new ViewResponseCache(new ArrayAdapter()))],
+            [new JsonEncoder()],
+        );
+        $entity = new PrivateCachedEntity(1, 'v1');
+        $render = static fn (): string => $serializer->serialize(
+            new IterableView([$entity], static fn (object $e): PrivateCachedView => new PrivateCachedView($e, PrivateListItemView::class)),
+            'json',
+        );
+
+        // guest fills first, then the user "anonymous"
+        PrivateListItemView::$constructed = 0;
+        $render();
+        $this->authenticate('anonymous');
+        $render();
+        self::assertSame(2, PrivateListItemView::$constructed, 'user "anonymous" must not be served the guest entry');
+
+        // and the other way around, in a fresh cache
+        $serializer = new Serializer(
+            [new CustomNormalizer(), new ViewNormalizer(new ViewMetadataFactory(), new ViewResponseCache(new ArrayAdapter()))],
+            [new JsonEncoder()],
+        );
+        PrivateListItemView::$constructed = 0;
+        $render = static fn (): string => $serializer->serialize(
+            new IterableView([$entity], static fn (object $e): PrivateCachedView => new PrivateCachedView($e, PrivateListItemView::class)),
+            'json',
+        );
+        $render();
+        SecurityBridge::setTokenStorage(null);
+        $render();
+        self::assertSame(2, PrivateListItemView::$constructed, 'the guest must not be served the "anonymous" user entry');
+    }
+
     public function testCollectionEntriesAreCachedPerViewingContext(): void
     {
         PrivateListItemView::$constructed = 0;

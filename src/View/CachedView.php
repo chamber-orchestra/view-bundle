@@ -17,8 +17,14 @@ namespace ChamberOrchestra\ViewBundle\View;
  *
  *     return new CachedView($user, UserView::class);
  *
- * The signature comes from UserView::createCacheSignature($user) — no view instance
- * needed — so on a cache hit nothing is built and nothing is serialized. On a miss
+ * The signature combines the view class, UserView::createCacheSignature($user) — no view
+ * instance needed — and the optional $variation, so on a cache hit nothing is built and
+ * nothing is serialized. Different view classes never share an entry even when their source
+ * signatures are equal.
+ *
+ * Variation contract: anything other than the source state that changes the payload — a
+ * tenant, a role set, an ACL decision — must be passed as $variation (e.g. "tenant:42") or the
+ * view must not be cached. The cache never inspects voters/ACL on its own. On a miss
  * the view is created via `new UserView($user)` (or the explicit $factory) when the
  * serializer asks for it.
  *
@@ -36,12 +42,14 @@ final class CachedView implements CachedViewInterface
      * @param class-string<SourceCacheSignatureInterface> $viewClass view class providing the signature and the default construction
      * @param callable(): ViewInterface|null              $factory   overrides the default `new $viewClass($source)`
      * @param int|null                                    $ttl       cache lifetime in seconds, null uses the configured default
+     * @param string|null                                 $variation explicit tenant/security context that changes the payload, part of the signature
      */
     public function __construct(
         private readonly object $source,
         private readonly string $viewClass,
         ?callable $factory = null,
         private readonly ?int $ttl = null,
+        private readonly ?string $variation = null,
     ) {
         // Runtime guard for callers not covered by static analysis
         // @phpstan-ignore function.alreadyNarrowedType
@@ -54,7 +62,7 @@ final class CachedView implements CachedViewInterface
 
     public function getCacheSignature(): string
     {
-        return $this->viewClass::createCacheSignature($this->source);
+        return \json_encode(['view', $this->viewClass, $this->viewClass::createCacheSignature($this->source), $this->variation], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
     }
 
     public function getTtl(): ?int

@@ -24,8 +24,30 @@ final class CachedViewTest extends TestCase
         $source = new CachedViewSourceEntity(7, 'Alice');
         $view = new CachedView($source, SignedUserView::class);
 
-        self::assertSame('user_7', $view->getCacheSignature());
+        self::assertSame($view->getCacheSignature(), new CachedView($source, SignedUserView::class)->getCacheSignature());
+        self::assertNotSame($view->getCacheSignature(), new CachedView(new CachedViewSourceEntity(8, 'Alice'), SignedUserView::class)->getCacheSignature());
         self::assertSame(0, SignedUserView::$constructed, 'The view must not be built to compute the signature');
+    }
+
+    public function testViewClassesWithTheSameSourceSignatureDoNotShareAnEntry(): void
+    {
+        $source = new CachedViewSourceEntity(7, 'Alice');
+
+        self::assertNotSame(
+            new CachedView($source, SignedUserView::class)->getCacheSignature(),
+            new CachedView($source, SameSignatureOtherView::class)->getCacheSignature(),
+        );
+    }
+
+    public function testExplicitVariationChangesTheSignature(): void
+    {
+        $source = new CachedViewSourceEntity(7, 'Alice');
+
+        $plain = new CachedView($source, SignedUserView::class)->getCacheSignature();
+        $tenantA = new CachedView($source, SignedUserView::class, variation: 'tenant:a')->getCacheSignature();
+        $tenantB = new CachedView($source, SignedUserView::class, variation: 'tenant:b')->getCacheSignature();
+
+        self::assertCount(3, \array_unique([$plain, $tenantA, $tenantB]));
     }
 
     public function testDefaultFactoryBuildsTheViewClassFromTheSource(): void
@@ -106,4 +128,14 @@ final class SignedUserView extends View implements SourceCacheSignatureInterface
 
 final class PlainSignatureLessView extends View
 {
+}
+
+final class SameSignatureOtherView extends View implements SourceCacheSignatureInterface
+{
+    public static function createCacheSignature(object $source): string
+    {
+        \assert($source instanceof CachedViewSourceEntity);
+
+        return 'user_'.$source->id;
+    }
 }
