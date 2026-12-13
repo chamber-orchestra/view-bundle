@@ -11,11 +11,15 @@ declare(strict_types=1);
 
 namespace Tests\Unit\View;
 
+use ChamberOrchestra\ViewBundle\Attribute\Type;
+use ChamberOrchestra\ViewBundle\Cache\ViewResponseCache;
 use ChamberOrchestra\ViewBundle\Serializer\Metadata\ViewMetadataFactory;
 use ChamberOrchestra\ViewBundle\Serializer\Normalizer\ViewNormalizer;
 use ChamberOrchestra\ViewBundle\View\BindView;
 use ChamberOrchestra\ViewBundle\View\CachedBindView;
+use ChamberOrchestra\ViewBundle\View\IterableView;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Serializer\Encoder\JsonEncoder;
 use Symfony\Component\Serializer\Normalizer\ObjectNormalizer;
 use Symfony\Component\Serializer\Serializer;
@@ -85,6 +89,90 @@ final class CachedBindViewTest extends TestCase
         $view = new CachedBindUserView(new CachedBindSourceEntity());
 
         self::assertSame('{"name":"Alice"}', $serializer->serialize($view, 'json'));
+    }
+
+    public function testListVersionKeyBuildsAndSerializesOnlyOnAMiss(): void
+    {
+        $serializer = new Serializer(
+            [new ViewNormalizer(new ViewMetadataFactory()), new ObjectNormalizer()],
+            [new JsonEncoder()],
+        );
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $entities = [new CachedBindListEntity('a'), new CachedBindListEntity('b'), new CachedBindListEntity('c')];
+        $serializations = 0;
+        $request = static function (CachedBindListContainer $container) use ($serializer, $cache, &$serializations): string {
+            $view = new CachedBindListView($container);
+
+            return $cache->get($view->getCacheSignature(), null, static function () use ($serializer, $view, &$serializations): string {
+                ++$serializations;
+
+                return $serializer->serialize($view, 'json');
+            });
+        };
+        $z = new CachedBindListEntity('z');
+        $builds = static fn (): int => \array_sum(\array_map(static fn (CachedBindListEntity $e): int => $e->getterCalls, [...$entities, $z]));
+
+        $cold = $request(new CachedBindListContainer($entities, 1));
+        self::assertSame('{"items":{"entries":[{"name":"a"},{"name":"b"},{"name":"c"}]}}', $cold);
+        self::assertSame([1, 3], [$serializations, $builds()], 'A miss serializes once and binds every element once');
+
+        for ($i = 0; $i < 5; ++$i) {
+            self::assertSame($cold, $request(new CachedBindListContainer($entities, 1)));
+        }
+        self::assertSame([1, 3], [$serializations, $builds()], 'Hits must neither serialize nor bind any element');
+
+        // membership, order and element changes all move the version: the entry is rebuilt
+        $changed = [$entities[2], $entities[0], $z];
+        $refreshed = $request(new CachedBindListContainer($changed, 2));
+        self::assertSame('{"items":{"entries":[{"name":"c"},{"name":"a"},{"name":"z"}]}}', $refreshed);
+        self::assertSame(2, $serializations);
+        // the previous version stays addressable and unchanged
+        self::assertSame($cold, $request(new CachedBindListContainer($entities, 1)));
+        self::assertSame(2, $serializations);
+    }
+}
+
+final class CachedBindListEntity
+{
+    public int $getterCalls = 0;
+
+    public function __construct(private readonly string $name)
+    {
+    }
+
+    public function getName(): string
+    {
+        ++$this->getterCalls;
+
+        return $this->name;
+    }
+}
+
+final class CachedBindListItemView extends BindView
+{
+    public ?string $name = null;
+}
+
+final readonly class CachedBindListContainer
+{
+    /**
+     * @param list<CachedBindListEntity> $items
+     */
+    public function __construct(public array $items, public int $version)
+    {
+    }
+}
+
+final class CachedBindListView extends CachedBindView
+{
+    #[Type(CachedBindListItemView::class)]
+    public ?IterableView $items = null;
+
+    public static function createCacheSignature(object $source): string
+    {
+        \assert($source instanceof CachedBindListContainer);
+
+        return 'list_'.$source->version;
     }
 }
 

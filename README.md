@@ -341,6 +341,12 @@ An optional Redis benchmark (`CachedViewRedisProfile`) is excluded from the defa
 bin/phpbench run benchmark/CachedViewRedisProfile.php --report=aggregate
 ```
 
+### Choosing the cache by View build cost
+
+`php benchmark/CachedViewCostProfile.php [requests] [redis-dsn]` prints, for ArrayAdapter / filesystem / Redis, a 5-field payload vs a 100-element collection, cold vs warm, and "no cache" vs `AutoCacheSignatureTrait` vs a key from the source version: View builds per request (exact), serializations per request, hit ratio, p50/p95 in microseconds (wall-clock, noisy). Exact counts (identical on every adapter): 5 fields: 1 build per request for none/auto, 0 on a version-keyed hit; 100 items: 100 builds for none/auto on every request (a hit only skips the serialization), 0 on a version-keyed hit. The JSON is byte-identical across strategies.
+
+Rule of thumb: `AutoCacheSignatureTrait` builds the view before the key exists, so it saves at most the serialization (for a collection roughly nothing: hashing 100 built views costs about as much as encoding them). It pays off only if the view is cheap to build. If building is the expensive part (large collections, `BindView` over many sources), key by a source version through `CachedView` / `CachedBindView` so a hit builds nothing. This requires a version that reflects membership, order and element changes (for example max `updatedAt` plus count plus an id hash); if the source has none, prefer per-item `CachedView` entries. Redis/filesystem add a fixed network/IO cost per lookup, so a 5-field payload is not worth caching out of process.
+
 ### Results
 
 Reference numbers from an Apple Silicon workstation (PHP 8.5 CLI, `--php-disable-ini`, so no opcache/xdebug — treat them as relative comparisons, not absolutes).
