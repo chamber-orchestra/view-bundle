@@ -19,7 +19,7 @@ composer test                           # Alias for vendor/bin/phpunit
 composer analyse                        # Run PHPStan static analysis
 composer cs-check                       # Check code style (dry-run)
 composer cs-fix                         # Fix code style
-composer bench                          # Run PHPBench benchmarks
+composer bench                          # Run PHPBench benchmarks (pinned PHAR via bin/phpbench; not a Composer dependency)
 php -l path/to/File.php                 # Quick syntax check
 ```
 

@@ -1,0 +1,17 @@
+#!/usr/bin/env php
+<?php
+
+// Runs the pinned PHPBench 1.7.1 PHAR (see tools/phpbench/README.md). PHPBench is not a composer
+// dependency: it would pull in the abandoned doctrine/annotations. Run from the bundle root.
+
+const PHAR_SHA256 = 'c2f1d383039733ffa0bed4b106189bc19efd52d43299d8f70792daa0719a48ab';
+
+$phar = getenv('PHPBENCH_PHAR') ?: dirname(__DIR__, 2).'/tools/phpbench/phpbench-1.7.1.phar';
+
+if (!is_file($phar) || !hash_equals(PHAR_SHA256, (string) hash_file('sha256', $phar))) {
+    fwrite(STDERR, "phpbench: PHAR missing or sha256 mismatch: $phar\n(expected ".PHAR_SHA256."; build it with tools/phpbench/build.sh or set PHPBENCH_PHAR)\n");
+    exit(1);
+}
+
+$proc = proc_open([PHP_BINARY, $phar, ...array_slice($argv, 1)], [STDIN, STDOUT, STDERR], $pipes);
+exit(is_resource($proc) ? proc_close($proc) : 1);

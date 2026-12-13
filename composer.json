@@ -43,7 +43,6 @@
     "symfony/test-pack": "^1.2",
     "phpstan/phpstan": "^2.2",
     "friendsofphp/php-cs-fixer": "^3.95",
-    "phpbench/phpbench": "^1.7",
     "symfony/security-core": "^8.2",
     "doctrine/persistence": "^4.0"
   },
@@ -80,7 +79,7 @@
     "analyse": "vendor/bin/phpstan analyse",
     "cs-check": "vendor/bin/php-cs-fixer fix --dry-run --diff",
     "cs-fix": "vendor/bin/php-cs-fixer fix",
-    "bench": "vendor/bin/phpbench run --report=default"
+    "bench": "@php bin/phpbench run --report=default"
   },
   "prefer-stable": true
 }

@@ -326,11 +326,11 @@ Signature-based caching (see above) short-circuits the pipeline for payloads who
 
 ## Benchmarks
 
-PHPBench benchmarks are included to measure serialization performance and cache impact:
+PHPBench benchmarks are included to measure serialization performance and cache impact. PHPBench is not a Composer dependency (it requires the abandoned `doctrine/annotations`); `bin/phpbench` runs a pinned, sha256-verified PHAR built by `tools/phpbench/build.sh` in the Chamber Orchestra monorepo (override the location with `PHPBENCH_PHAR`). Run from the bundle root:
 
 ```bash
 composer bench                               # Run all benchmarks
-vendor/bin/phpbench run --report=default     # Run with default report
+bin/phpbench run --report=default            # Run with default report
 ```
 
 Benchmark classes: `BindUtilsBench`, `CacheWarmupBench`, `NormalizationBench`, `CachedViewBench`.
@@ -338,7 +338,7 @@ Benchmark classes: `BindUtilsBench`, `CacheWarmupBench`, `NormalizationBench`, `
 An optional Redis benchmark (`CachedViewRedisProfile`) is excluded from the default run and requires a reachable Redis server (`redis://127.0.0.1:6379` by default, override via `CACHED_VIEW_BENCH_REDIS_DSN`):
 
 ```bash
-vendor/bin/phpbench run benchmark/CachedViewRedisProfile.php --report=aggregate
+bin/phpbench run benchmark/CachedViewRedisProfile.php --report=aggregate
 ```
 
 ### Results
