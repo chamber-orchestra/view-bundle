@@ -23,7 +23,7 @@ final class ViewMetadataFactory
     /**
      * @var array<class-string, array{className: class-string, properties: list<array{name: string, nullable: bool, hasDefaultValue: bool}>}>|null
      */
-    private static ?array $warmedCache = null;
+    private ?array $warmedCache = null;
 
     private readonly ?string $warmCachePath;
 
@@ -85,17 +85,17 @@ final class ViewMetadataFactory
         }
 
         // Load warmed cache file once
-        if (null === self::$warmedCache) {
+        if (null === $this->warmedCache) {
             /** @var array<class-string, array{className: class-string, properties: list<array{name: string, nullable: bool, hasDefaultValue: bool}>}> $loaded */
             $loaded = require $this->warmCachePath;
-            self::$warmedCache = $loaded;
+            $this->warmedCache = $loaded;
         }
 
-        if (!isset(self::$warmedCache[$className])) {
+        if (!isset($this->warmedCache[$className])) {
             return null;
         }
 
-        $data = self::$warmedCache[$className];
+        $data = $this->warmedCache[$className];
         $properties = [];
 
         foreach ($data['properties'] as $propData) {

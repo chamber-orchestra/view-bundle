@@ -62,6 +62,49 @@ final class ViewPassTest extends TestCase
         self::assertContains('App\\View\\ProductView', $bindUtilsClasses);
     }
 
+    public function testDiscoveryUsesOneSortedUniqueListForBothWarmers(): void
+    {
+        $container = new ContainerBuilder();
+        foreach (['view_metadata', 'bind_utils'] as $name) {
+            $container->setDefinition('chamber_orchestra.view_bundle.cache_warmer.'.$name, new Definition());
+        }
+        foreach (['z' => 'App\\View\\ZView', 'a' => 'App\\View\\AView', 'alias' => 'App\\View\\AView'] as $id => $class) {
+            $container->register($id, $class)->addTag('chamber_orchestra.view')->addTag('container.excluded');
+        }
+
+        new ViewPass()->process($container);
+
+        foreach (['view_metadata', 'bind_utils'] as $name) {
+            self::assertSame(['App\\View\\AView', 'App\\View\\ZView'], $container->getDefinition('chamber_orchestra.view_bundle.cache_warmer.'.$name)->getArgument('$viewClasses'));
+        }
+    }
+
+    public function testTracksViewAndDeclaredSourceFilesAfterRemovingDefinitions(): void
+    {
+        $container = new ContainerBuilder();
+        $container->register('view', \Tests\Fixtures\Warmup\DeclaredView::class)
+            ->addTag('chamber_orchestra.view')->addTag('container.excluded');
+
+        new ViewPass()->process($container);
+
+        $resources = \array_map(strval(...), $container->getResources());
+        self::assertContains(new \ReflectionClass(\Tests\Fixtures\Warmup\DeclaredView::class)->getFileName(), $resources);
+        self::assertContains(new \ReflectionClass(\Tests\Fixtures\Warmup\Source::class)->getFileName(), $resources);
+        self::assertFalse($container->hasDefinition('view'));
+    }
+
+    public function testMissingOptionalSourceDoesNotPreventDiscovery(): void
+    {
+        $container = new ContainerBuilder();
+        $container->register('optional_view', ViewWithOptionalSource::class)
+            ->addTag('chamber_orchestra.view')->addTag('container.excluded');
+
+        new ViewPass()->process($container);
+
+        self::assertFalse($container->hasDefinition('optional_view'));
+        self::assertContains('OptionalVendor\\MissingViewSource', \array_map(strval(...), $container->getResources()));
+    }
+
     public function testThrowsExceptionWhenMissingContainerExcludedTag(): void
     {
         $container = new ContainerBuilder();
@@ -111,4 +154,9 @@ final class ViewPassTest extends TestCase
         // View should still be removed even without warmers
         self::assertFalse($container->hasDefinition('app.view.user'));
     }
+}
+
+#[\ChamberOrchestra\ViewBundle\Attribute\BindsFrom('OptionalVendor\\MissingViewSource')]
+class ViewWithOptionalSource extends \ChamberOrchestra\ViewBundle\View\View
+{
 }

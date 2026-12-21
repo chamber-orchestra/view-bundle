@@ -13,14 +13,17 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ["8.5", "8.6"]
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup PHP 8.5
+      - name: Setup PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.5"
+          php-version: ${{ matrix.php }}
           tools: composer:v2
           coverage: none
 
@@ -33,9 +36,9 @@ jobs:
           path: |
             vendor
             ~/.composer/cache/files
-          key: ${{ runner.os }}-php-8.4-composer-${{ hashFiles('**/composer.lock') }}
+          key: ${{ runner.os }}-php-${{ matrix.php }}-composer-${{ hashFiles('**/composer.*') }}
           restore-keys: |
-            ${{ runner.os }}-php-8.4-composer-
+            ${{ runner.os }}-php-${{ matrix.php }}-composer-
 
       - name: Install dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
@@ -47,4 +50,5 @@ jobs:
         run: composer run-script analyse
 
       - name: Run PHP-CS-Fixer
+        if: matrix.php == '8.5'
         run: composer run-script cs-check

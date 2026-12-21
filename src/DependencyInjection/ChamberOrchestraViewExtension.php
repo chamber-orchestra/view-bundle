@@ -26,11 +26,13 @@ class ChamberOrchestraViewExtension extends Extension
 {
     public function load(array $configs, ContainerBuilder $container): void
     {
-        /** @var array{response_cache: array{enabled: bool, pool: string, default_ttl: int}} $config */
+        /** @var array{bind_cache_warmup: string, response_cache: array{enabled: bool, pool: string, default_ttl: int}} $config */
         $config = $this->processConfiguration(new Configuration(), $configs);
 
         new PhpFileLoader($container, new FileLocator(__DIR__.'/../Resources/config'))->load('services.php');
         $this->registerViewCache($container);
+        $container->getDefinition('chamber_orchestra.view_bundle.cache_warmer.bind_utils')
+            ->setArgument('$warmupMode', $config['bind_cache_warmup']);
         $this->configureResponseCache($container, $config['response_cache']);
     }
 

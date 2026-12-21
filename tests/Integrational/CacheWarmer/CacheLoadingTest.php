@@ -117,6 +117,43 @@ final class CacheLoadingTest extends TestCase
         self::assertSame($this->cacheDir.'/bind_utils_mappings_test-build-id.php', $warmCachePath);
     }
 
+    public function testDeclaredWarmupDoesNotRestrictRuntimeBinding(): void
+    {
+        $files = new BindUtilsCacheWarmer([\Tests\Fixtures\Warmup\DeclaredView::class], '', 'declared-build', 'declared')->warmUp($this->cacheDir);
+        $cached = require $files[0];
+        self::assertSame([\Tests\Fixtures\Warmup\DeclaredView::class.'@'.\Tests\Fixtures\Warmup\Source::class], \array_keys($cached));
+
+        $source = new class {
+            public string $name = 'undeclared source';
+        };
+        $target = new class {
+            public ?string $name = null;
+        };
+        $utils = new BindUtils('declared-build', false, $this->cacheDir);
+        $utils->sync($target, $source);
+
+        self::assertSame('undeclared source', $target->name);
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
+    public function testMetadataCachesAreIsolatedBetweenBuildPaths(): void
+    {
+        foreach (['first', 'second'] as $build) {
+            $payload = ['App\\View\\VersionedView' => [
+                'className' => 'App\\View\\VersionedView',
+                'properties' => [['name' => $build, 'nullable' => true, 'hasDefaultValue' => true]],
+            ]];
+            \file_put_contents($this->cacheDir.'/view_metadata_'.$build.'.php', '<?php return '.\var_export($payload, true).';');
+        }
+
+        $first = new ViewMetadataFactory($this->cacheDir, 'first');
+        $second = new ViewMetadataFactory($this->cacheDir, 'second');
+
+        self::assertSame('first', $first->getMetadata('App\\View\\VersionedView')->properties[0]->name);
+        self::assertSame('second', $second->getMetadata('App\\View\\VersionedView')->properties[0]->name);
+    }
+
     public function testBindUtilsFallsBackToReflectionWhenCacheMissing(): void
     {
         // Create BindUtils with empty cache dir (no warmed cache)

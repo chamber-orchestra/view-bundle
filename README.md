@@ -301,10 +301,49 @@ The bundle includes a two-phase optimization strategy for production environment
 
 - `ViewMetadataCacheWarmer` pre-computes view property metadata at build time
 - `BindUtilsCacheWarmer` pre-computes property mappings (uses `#[BindsFrom]` for targeted source classes, falls back to N² pairs). `#[BindsFrom]` is the warm-up mechanism: declare the source classes there so only those pairs are warmed
+
 - Generated opcache-optimized PHP files stored in `kernel.share_dir`
 - Cache files are versioned with `container.build_id` for safe deployments
 - 60-80% reduction in reflection overhead on production requests
 - Automatic fallback to reflection when warmed cache is unavailable
+
+For applications with many Views, opt in to warming only explicitly declared bindings:
+
+```yaml
+# config/packages/chamber_orchestra_view.yaml
+chamber_orchestra_view:
+    bind_cache_warmup: declared
+```
+
+The default is `all`, preserving the existing View-to-View fallback. In `declared` mode,
+only `#[BindsFrom(Source::class)]` pairs are warmed; unannotated Views produce no binding
+entries. This controls warmup work, not which sources may be bound: an undeclared pair
+is still resolved through reflection on first use and then cached in memory. You can
+therefore enable the mode before annotating every View, then add repeatable `#[BindsFrom]`
+attributes to frequently used bindings. Without any attributes, the binding cache file
+is empty and runtime binding still works. Serialization metadata is warmed for all
+Views in both modes.
+
+Both warmers receive the same sorted, deduplicated class list collected from the existing
+service resources and `chamber_orchestra.view` tags. Path exclusions remain in effect;
+this is not a scan of every class implementing `ViewInterface`. The discovery resources
+track added/removed files, and the container also tracks complete View and declared source
+class files (including their parents and traits). In debug mode those changes invalidate
+the container. On production deploys, clear and warm the cache and restart long-running
+workers after changing View schemas, source classes or declarations. Cache filenames use
+the container build ID; each metadata factory keeps its own loaded file, so another
+container/build in the same PHP process cannot supply its metadata. Binding warmup is
+optional: do not pass `--no-optional-warmers` if you want it to run.
+
+Measure the warmup trade-off on the same synthetic class list with:
+
+```console
+php benchmark/BindWarmupProfile.php 100 7
+```
+
+The profile compares the legacy `all` mode with `declared`, reports mapping counts,
+file size and median warmup time, and removes its temporary files. It measures this
+configuration choice, not a Symfony version upgrade or end-to-end request latency.
 
 ### Cache Configuration
 
@@ -319,6 +358,19 @@ bin/console cache:warmup --env=prod
 This generates build-versioned files in the shared cache directory:
 - View property metadata (nullability, defaults, types)
 - View-to-view property mappings for `BindUtils`
+
+`bind_cache_warmup`, `response_cache.enabled` and `response_cache.pool` also accept
+environment variables. Their values are resolved during container compilation because
+they select build-time behavior or a service reference. Rebuild the container when
+changing these values:
+
+```yaml
+chamber_orchestra_view:
+    bind_cache_warmup: '%env(VIEW_BIND_CACHE_WARMUP)%'
+    response_cache:
+        enabled: '%env(bool:VIEW_RESPONSE_CACHE_ENABLED)%'
+        pool: '%env(VIEW_RESPONSE_CACHE_POOL)%'
+```
 
 ### Response-Level JSON Caching
 

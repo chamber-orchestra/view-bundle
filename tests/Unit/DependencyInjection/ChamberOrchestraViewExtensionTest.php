@@ -36,6 +36,29 @@ final class ChamberOrchestraViewExtensionTest extends TestCase
         $this->assertSame('container.build_id', (string) $argument);
     }
 
+    public function testBindCacheWarmupDefaultsToAllPairs(): void
+    {
+        $container = new ContainerBuilder();
+        new ChamberOrchestraViewExtension()->load([], $container);
+
+        self::assertSame('all', $container->getDefinition('chamber_orchestra.view_bundle.cache_warmer.bind_utils')->getArgument('$warmupMode'));
+    }
+
+    public function testDeclaredBindCacheWarmupCanBeEnabled(): void
+    {
+        $container = new ContainerBuilder();
+        new ChamberOrchestraViewExtension()->load([['bind_cache_warmup' => 'declared']], $container);
+
+        self::assertSame('declared', $container->getDefinition('chamber_orchestra.view_bundle.cache_warmer.bind_utils')->getArgument('$warmupMode'));
+    }
+
+    public function testUnknownBindCacheWarmupModeIsRejected(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        new ChamberOrchestraViewExtension()->load([['bind_cache_warmup' => 'unknown']], new ContainerBuilder());
+    }
+
     public function testResponseCacheIsEnabledWithAppPoolAndOneDayTtlByDefault(): void
     {
         $container = new ContainerBuilder();

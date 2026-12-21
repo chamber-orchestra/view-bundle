@@ -159,6 +159,37 @@ final class BindUtilsCacheWarmerTest extends TestCase
         self::assertArrayNotHasKey($annotatedFromUnannotated, $cached);
     }
 
+    public function testDeclaredModeOnlyWarmsExplicitSources(): void
+    {
+        $warmer = new BindUtilsCacheWarmer(
+            [CacheWarmerAnnotatedView::class, CacheWarmerUnannotatedView::class],
+            '',
+            'test-build',
+            'declared',
+        );
+
+        $files = $warmer->warmUp($this->cacheDir);
+        $cached = require $files[0];
+
+        self::assertSame([CacheWarmerAnnotatedView::class.'@'.CacheWarmerSourceEntity::class], \array_keys($cached));
+    }
+
+    public function testDeclaredModeWithNoAttributesWritesAnEmptyCache(): void
+    {
+        $warmer = new BindUtilsCacheWarmer([CacheWarmerUnannotatedView::class], '', 'test-build', 'declared');
+
+        $files = $warmer->warmUp($this->cacheDir);
+
+        self::assertSame([], require $files[0]);
+    }
+
+    public function testUnknownWarmupModeIsRejected(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new BindUtilsCacheWarmer([], '', 'test-build', 'invalid');
+    }
+
     public function testMixedAnnotatedAndUnannotatedViews(): void
     {
         $viewClasses = [CacheWarmerAnnotatedView::class, CacheWarmerUnannotatedView::class];

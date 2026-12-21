@@ -26,7 +26,11 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
         private array $viewClasses,
         private string $shareDir = '',
         private string $buildId = '',
+        private string $warmupMode = 'all',
     ) {
+        if (!\in_array($warmupMode, ['all', 'declared'], true)) {
+            throw new \InvalidArgumentException('Bind cache warmup mode must be "all" or "declared".');
+        }
     }
 
     public function isOptional(): bool
@@ -78,7 +82,8 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
     /**
      * Returns the source classes to pair with a target class.
      * If the target has #[BindsFrom] attributes, only declared sources are used.
-     * Otherwise, falls back to all view classes (backward-compatible N² behavior).
+     * Otherwise, the default "all" mode falls back to every view class (N²).
+     * "declared" skips undeclared pairs; BindUtils still discovers them at runtime.
      *
      * @param class-string $targetClass
      *
@@ -90,7 +95,7 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
         $attributes = $reflection->getAttributes(BindsFrom::class);
 
         if ([] === $attributes) {
-            return $this->viewClasses;
+            return 'all' === $this->warmupMode ? $this->viewClasses : [];
         }
 
         /** @var list<class-string> $sourceClasses */
