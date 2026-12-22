@@ -1,4 +1,4 @@
-# chamger_orchestra_view 0.4.0alpha3
+# chamger_orchestra_view 0.4.0alpha4
 
 An optional, experimental PHP 8.6 extension for ViewBundle. Normal Composer installs
 use the PHP implementation. Loading the extension opts a process into native
@@ -39,6 +39,15 @@ the entire operation. The cache holds no source instances or response data.
 Entries are released at PHP request shutdown. A long-running worker can serve
 multiple HTTP requests during that lifetime. No pointer crosses the PHP
 request boundary. A one-off mapping pays the initial preparation cost.
+
+## Flat row encoding
+
+The internal chamger_orchestra_view_try_rows function accepts a non-empty batch,
+a schema of up to 128 exact scalar types, the row format and two framing flags.
+The bundle checks numeric column metadata against the ordered aliases. Named
+rows use exact keys. The native encoder rejects mismatches, references and
+invalid values before returning any fragment. PHP handles declined batches and
+reports errors. No cursor, database connection or row survives the call.
 
 ## Build and test
 

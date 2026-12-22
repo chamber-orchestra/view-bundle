@@ -62,6 +62,7 @@ return static function (ContainerConfigurator $container): void {
             '../../PropertyAccessor',
             '../../Resources',
             '../../Security',
+            '../../Serializer/JsonRowProjection.php',
             '../../Serializer/Metadata/ViewClassMetadata.php',
             '../../Serializer/Metadata/ViewPropertyMetadata.php',
             '../../Utils',

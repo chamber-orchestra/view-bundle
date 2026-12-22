@@ -16,15 +16,15 @@
     </lead>
     <date>2026-12-22</date>
     <version>
-        <release>0.4.0alpha3</release>
-        <api>0.4.0alpha3</api>
+        <release>0.4.0alpha4</release>
+        <api>0.4.0alpha4</api>
     </version>
     <stability>
         <release>alpha</release>
         <api>alpha</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Accelerate short JSON keys, bounded UTF-8 strings and sparse ASCII escapes on AArch64.</notes>
+    <notes>Encode explicit scalar row projections without per-row objects.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
@@ -35,6 +35,7 @@
             <file name="chamger_orchestra_view.c" role="src" />
             <file name="collection.c" role="src" />
             <file name="fused.c" role="src" />
+            <file name="rows.c" role="src" />
             <file name="projection.c" role="src" />
             <file name="view_json.h" role="src" />
             <file name="view_internal.h" role="src" />
@@ -55,6 +56,7 @@
                 <file name="014-long-strings.phpt" role="test" />
                 <file name="015-two-byte.phpt" role="test" />
                 <file name="016-unicode.phpt" role="test" />
+                <file name="017-rows.phpt" role="test" />
             </dir>
         </dir>
     </contents>

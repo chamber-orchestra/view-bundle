@@ -53,6 +53,82 @@ Sources must remain stable until serialization. With streaming, an error
 after the first batch can leave an incomplete response. Use the buffered
 variant when you must validate the entire response before sending headers.
 
+### Flat Doctrine results without per-row objects
+
+Use `JsonRowProjection` for read-only endpoints whose public fields and JSON types
+are known in advance. It returns a Symfony response directly. No additional
+Doctrine dependency is required by the bundle. The optional 0.4.0alpha4
+extension writes scalar rows in C. Earlier versions use the same PHP contract.
+
+With Doctrine ORM, keep the existing scoped query, filters, parameters and order.
+Select only the public scalar aliases. Each result row becomes one JSON item,
+so joins that multiply rows must be handled by the query.
+
+~~~php
+use ChamberOrchestra\ViewBundle\Serializer\JsonRowProjection;
+
+$projection = new JsonRowProjection([
+    'id' => 'int',
+    'title' => 'string',
+    'priceCents' => 'int',
+    'note' => '?string',
+]);
+
+// $queryBuilder is an authorized, ordered ORM QueryBuilder with root alias p.
+$query = (clone $queryBuilder)
+    ->select('p.id AS id, p.title AS title, p.priceCents AS priceCents, p.note AS note')
+    ->getQuery();
+
+return $projection->response($query->getArrayResult());
+~~~
+
+For an already authorized DBAL query, use `$projection->response($result->fetchAllAssociative())`
+for small pages. For larger pages, use numeric rows only with the ordered names
+read from the same result. This requires a DBAL version and driver that support
+`getColumnName()`. Never substitute a hardcoded list for the actual metadata.
+
+~~~php
+try {
+    $columns = [];
+    for ($i = 0, $count = $result->columnCount(); $i < $count; ++$i) {
+        $columns[] = $result->getColumnName($i);
+    }
+
+    return $projection->response($result->fetchAllNumeric(), $columns);
+} finally {
+    $result->free();
+}
+~~~
+
+For exports, read a bounded batch at a time. This example opens the cursor when
+Symfony starts sending the response and closes it even on projection errors.
+Some database drivers may buffer the result internally.
+
+~~~php
+$rows = static function () use ($connection, $sql, $params, $types): \Generator {
+    $result = $connection->executeQuery($sql, $params, $types);
+    try {
+        yield from $result->iterateAssociative();
+    } finally {
+        $result->free();
+    }
+};
+
+return $projection->stream($rows(), batchSize: 64);
+~~~
+
+Use unique, case-sensitive result aliases. Named rows are reordered to match the
+schema. Missing and extra fields are rejected. Types are exact `int`, `float`, `bool`, `string`
+with optional `?` for nullable values. A driver returning numbers as strings needs
+explicit conversion or a string schema. Nulls are omitted. An all-null row
+encodes as `[]`, consistent with the flat View path. Invalid UTF-8 and non-finite
+numbers raise a JSON exception. A stream can be incomplete on later errors.
+
+The schema must be server-defined. These direct responses bypass View binding,
+custom normalizers, cache hooks and field-level decisions. Keep the regular
+View path if an endpoint relies on them. DBAL queries must explicitly enforce
+all tenant, authorization and soft-delete constraints that ORM filters supply.
+
 ## Key Features
 
 - **Typed view models** — define JSON response structures as PHP classes with typed properties
