@@ -34,6 +34,24 @@ final class ViewMetadataCacheWarmerTest extends TestCase
         }
     }
 
+    public function testWarmUpPreservesNullableAndDefaultFlagsAndAnonymousClassName(): void
+    {
+        $view = new class extends View {
+            public ?string $caption;
+            public int $count = 0;
+            public static string $ignored = '';
+        };
+        $warmer = new ViewMetadataCacheWarmer(new ViewMetadataFactory(), [$view::class, $view::class]);
+        $path = $warmer->warmUp($this->cacheDir)[0];
+        self::assertSame([$view::class => [
+            'className' => $view::class,
+            'properties' => [
+                ['name' => 'caption', 'nullable' => true, 'hasDefaultValue' => false],
+                ['name' => 'count', 'nullable' => false, 'hasDefaultValue' => true],
+            ],
+        ]], require $path);
+    }
+
     public function testIsNotOptional(): void
     {
         $warmer = new ViewMetadataCacheWarmer(new ViewMetadataFactory(), [], '', 'test-build');

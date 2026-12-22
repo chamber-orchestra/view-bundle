@@ -13,7 +13,6 @@ namespace ChamberOrchestra\ViewBundle\CacheWarmer;
 
 use ChamberOrchestra\ViewBundle\Serializer\Metadata\ViewMetadataFactory;
 use Symfony\Component\HttpKernel\CacheWarmer\CacheWarmerInterface;
-use Symfony\Component\VarExporter\VarExporter;
 
 final readonly class ViewMetadataCacheWarmer implements CacheWarmerInterface
 {
@@ -43,26 +42,24 @@ final readonly class ViewMetadataCacheWarmer implements CacheWarmerInterface
         foreach ($this->viewClasses as $className) {
             $classMetadata = $this->metadataFactory->getMetadata($className);
 
-            // Serialize metadata to array format for export (skip type info - not needed)
+            // Emit each class immediately. Only escaped literals survive the pass.
             $properties = [];
             foreach ($classMetadata->properties as $property) {
-                $properties[] = [
-                    'name' => $property->name,
-                    'nullable' => $property->nullable,
-                    'hasDefaultValue' => $property->hasDefaultValue,
-                ];
+                $name = \var_export($property->name, true);
+                $nullable = $property->nullable ? 'true' : 'false';
+                $default = $property->hasDefaultValue ? 'true' : 'false';
+                $properties[] = "['name'=>{$name},'nullable'=>{$nullable},'hasDefaultValue'=>{$default}]";
             }
 
-            $metadata[$className] = [
-                'className' => $classMetadata->className,
-                'properties' => $properties,
-            ];
+            $key = \var_export($className, true);
+            $class = \var_export($classMetadata->className, true);
+            $metadata[$className] = "{$key}=>['className'=>{$class},'properties'=>[".\implode(',', $properties).']]';
         }
 
         // Generate optimized PHP file in the share directory, versioned by build ID
         $outputDir = '' !== $this->shareDir ? $this->shareDir : $cacheDir;
         $filename = '' !== $this->buildId ? "view_metadata_{$this->buildId}.php" : 'view_metadata.php';
-        $code = "<?php\n\nreturn ".VarExporter::export($metadata).";\n";
+        $code = "<?php\n\nreturn [\n".\implode(",\n", $metadata)."\n];\n";
         $path = $outputDir.'/'.$filename;
 
         if (!\is_dir($outputDir)) {
