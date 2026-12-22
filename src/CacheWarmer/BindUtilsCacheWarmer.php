@@ -43,19 +43,22 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
     public function warmUp(string $cacheDir, ?string $buildId = null): array
     {
         $reflectionService = new ReflectionService();
-        $mappings = [];
+        $views = \array_unique($this->viewClasses);
+        $code = "<?php\n\nreturn [\n";
+        $separator = '';
         $properties = [];
 
         // Pre-compute View-to-View property mappings
-        foreach ($this->viewClasses as $targetClass) {
-            foreach ($this->getSourceClasses($targetClass) as $sourceClass) {
+        foreach ($views as $targetClass) {
+            foreach ($this->getSourceClasses($targetClass, $views) as $sourceClass) {
                 $cacheKey = $targetClass.'@'.$sourceClass;
 
                 try {
-                    $mappings[$cacheKey] = \var_export($cacheKey, true).' => '.$this->exportIntersection(
+                    $code .= $separator.\var_export($cacheKey, true).' => '.$this->exportIntersection(
                         $properties[$targetClass] ??= $this->describeProperties($reflectionService, $targetClass),
                         $properties[$sourceClass] ??= $this->describeProperties($reflectionService, $sourceClass),
                     );
+                    $separator = ",\n";
                 } catch (\Throwable) {
                     // Skip mappings that can't be computed
                     continue;
@@ -66,7 +69,7 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
         // Generate optimized PHP file in the share directory, versioned by build ID
         $outputDir = '' !== $this->shareDir ? $this->shareDir : $cacheDir;
         $filename = '' !== $this->buildId ? "bind_utils_mappings_{$this->buildId}.php" : 'bind_utils_mappings.php';
-        $code = "<?php\n\nreturn [\n".\implode(",\n", $mappings)."\n];\n";
+        $code .= "\n];\n";
         $path = $outputDir.'/'.$filename;
 
         if (!\is_dir($outputDir)) {
@@ -84,17 +87,18 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
      * Otherwise, the default "all" mode falls back to every view class (N²).
      * "declared" skips undeclared pairs; BindUtils still discovers them at runtime.
      *
-     * @param class-string $targetClass
+     * @param class-string        $targetClass
+     * @param array<class-string> $views
      *
      * @return array<class-string>
      */
-    private function getSourceClasses(string $targetClass): array
+    private function getSourceClasses(string $targetClass, array $views): array
     {
         $reflection = new \ReflectionClass($targetClass);
         $attributes = $reflection->getAttributes(BindsFrom::class);
 
         if ([] === $attributes) {
-            return 'all' === $this->warmupMode ? $this->viewClasses : [];
+            return 'all' === $this->warmupMode ? $views : [];
         }
 
         /** @var list<class-string> $sourceClasses */
@@ -103,7 +107,7 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
             $attributes
         );
 
-        return $sourceClasses;
+        return \array_unique($sourceClasses);
     }
 
     /**

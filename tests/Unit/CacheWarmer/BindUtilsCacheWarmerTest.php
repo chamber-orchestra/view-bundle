@@ -100,6 +100,18 @@ final class BindUtilsCacheWarmerTest extends TestCase
         self::assertSame(['ignored'], \array_keys($map[$union::class.'@'.$union::class]));
     }
 
+    public function testDuplicateSourcesAndTargetsAreExportedOnlyOnce(): void
+    {
+        $target = new #[BindsFrom(CacheWarmerSourceEntity::class)] #[BindsFrom(CacheWarmerSourceEntity::class)] class {
+            public string $name;
+        };
+        $file = new BindUtilsCacheWarmer([$target::class, $target::class])->warmUp($this->cacheDir)[0];
+        $key = $target::class.'@'.CacheWarmerSourceEntity::class;
+
+        self::assertSame(1, \substr_count(\file_get_contents($file), \var_export($key, true)));
+        self::assertSame([$key], \array_keys(require $file));
+    }
+
     public function testWarmupPreservesLiteralClassKeysAndDeclaringClasses(): void
     {
         $view = new class extends CacheWarmerSourceEntity {
