@@ -32,11 +32,11 @@ final class ViewNormalizerTest extends TestCase
 
         $inner = $this->createMock(NormalizerInterface::class);
         $inner->expects(self::once())->method('normalize')
-            ->with($view, 'json', ['groups' => ['public']])->willReturn(['id' => 1]);
+            ->with($view, 'json', ['groups' => ['public']])->willReturn([['id' => 1]]);
 
         $normalizer = new ViewNormalizer(new ViewMetadataFactory());
         $normalizer->setNormalizer($inner);
-        self::assertSame(['id' => 1], $normalizer->normalize($descriptor, 'json', ['groups' => ['public']]));
+        self::assertSame([['id' => 1]], $normalizer->normalize($descriptor, 'json', ['groups' => ['public']]));
     }
 
     public function testSupportsOnlyViews(): void

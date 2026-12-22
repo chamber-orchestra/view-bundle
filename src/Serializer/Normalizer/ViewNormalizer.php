@@ -36,7 +36,7 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
     /**
      * @param array<string, mixed> $context
      *
-     * @return array<string, mixed>|string|int|float|bool|\ArrayObject<string, mixed>|null
+     * @return array<array-key, mixed>|string|int|float|bool|\ArrayObject<array-key, mixed>|null
      */
     public function normalize(mixed $data, ?string $format = null, array $context = []): array|string|int|float|bool|\ArrayObject|null
     {
@@ -49,7 +49,7 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
                 return $this->normalizer->normalize($data->createView(), $format, $context);
             }
 
-            /** @var array<string, mixed>|string|int|float|bool|\ArrayObject<string, mixed>|null $payload */
+            /** @var array<array-key, mixed>|string|int|float|bool|\ArrayObject<array-key, mixed>|null $payload */
             $payload = $this->viewResponseCache->getNormalized(
                 $data->getCacheSignature(),
                 $data->getTtl(),
