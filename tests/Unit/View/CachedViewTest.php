@@ -19,6 +19,40 @@ use PHPUnit\Framework\TestCase;
 
 final class CachedViewTest extends TestCase
 {
+    public function testDefaultDescriptorDoesNotAllocateACapturingFactory(): void
+    {
+        $descriptor = new CachedView(new CachedViewSourceEntity(5, 'Alice'), SignedUserView::class);
+        self::assertFalse(\array_any((array) $descriptor, static fn (mixed $v): bool => $v instanceof \Closure));
+        self::assertNotSame($descriptor->createView(), $descriptor->createView());
+    }
+
+    public function testDescriptorCannotBeSerializedWithItsRawSource(): void
+    {
+        $descriptor = new CachedView(new CachedViewSourceEntity(5, 'Alice'), SignedUserView::class);
+        $this->expectException(\Exception::class);
+        \serialize($descriptor);
+    }
+
+    public function testDescriptorCannotBeHydratedOutsideItsConstructor(): void
+    {
+        $this->expectException(\LogicException::class);
+        new \ReflectionClass(CachedView::class)->newInstanceWithoutConstructor()->__unserialize([]);
+    }
+
+    public function testInvokableFactoryStillReceivesNoArguments(): void
+    {
+        $factory = new class {
+            public function __invoke(): ViewInterface
+            {
+                TestCase::assertSame(0, \func_num_args());
+
+                return new PlainSignatureLessView();
+            }
+        };
+        $descriptor = new CachedView(new CachedViewSourceEntity(5, 'Alice'), SignedUserView::class, $factory);
+        self::assertInstanceOf(PlainSignatureLessView::class, $descriptor->createView());
+    }
+
     public function testSignatureIsComputedFromTheSourceWithoutBuildingTheView(): void
     {
         $source = new CachedViewSourceEntity(7, 'Alice');

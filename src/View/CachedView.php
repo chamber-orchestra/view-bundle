@@ -34,8 +34,8 @@ namespace ChamberOrchestra\ViewBundle\View;
  */
 final class CachedView implements CachedViewInterface
 {
-    /** @var \Closure(): ViewInterface */
-    private readonly \Closure $factory;
+    /** @var (\Closure(): ViewInterface)|null */
+    private readonly ?\Closure $factory;
 
     /**
      * @param object                                      $source    the entity/model the view renders
@@ -57,7 +57,7 @@ final class CachedView implements CachedViewInterface
             throw new \InvalidArgumentException(\sprintf('View class "%s" must implement %s to be used with CachedView.', $viewClass, SourceCacheSignatureInterface::class));
         }
 
-        $this->factory = null !== $factory ? $factory(...) : static fn (): ViewInterface => new $viewClass($source);
+        $this->factory = null === $factory || $factory instanceof \Closure ? $factory : $factory(...);
     }
 
     public function getCacheSignature(): string
@@ -72,6 +72,19 @@ final class CachedView implements CachedViewInterface
 
     public function createView(): ViewInterface
     {
-        return ($this->factory)();
+        return null === $this->factory ? new ($this->viewClass)($this->source) : ($this->factory)();
+    }
+
+    // Descriptors may hold private source entities. Keep the serialization ban
+    // previously enforced by the captured default factory.
+    public function __serialize(): never
+    {
+        throw new \LogicException('Only a rendered view payload may be serialized.');
+    }
+
+    /** @param array<array-key, mixed> $data */
+    public function __unserialize(array $data): void
+    {
+        throw new \LogicException('CachedView descriptors must be constructed from a source.');
     }
 }
