@@ -21,6 +21,18 @@ use Symfony\Component\PropertyAccess\PropertyAccessorInterface;
 
 class ReflectionPropertyAccessorTest extends TestCase
 {
+    public function testLiteralPathDoesNotInterceptAnUnrelatedAccessError(): void
+    {
+        $error = new \Error('Cannot access private property stdClass::$abc');
+        $decorated = $this->createStub(PropertyAccessorInterface::class);
+        $decorated->method('getValue')->willThrowException($error);
+        $reflection = $this->createMock(ReflectionService::class);
+        $reflection->expects(self::never())->method('getReflectionProperty');
+
+        $this->expectExceptionObject($error);
+        new ReflectionPropertyAccessor($decorated, $reflection)->getValue(new \stdClass(), 'a.c');
+    }
+
     #[DataProvider('getTestSetValueData')]
     public function testSetValue(object|array|string $objectOrArray, string $path, mixed $value): void
     {

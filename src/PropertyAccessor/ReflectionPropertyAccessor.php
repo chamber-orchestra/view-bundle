@@ -147,11 +147,12 @@ readonly class ReflectionPropertyAccessor implements PropertyAccessorInterface
         }
         $objectType = \get_debug_type($objectOrArray);
 
-        $interceptablePatterns = [
-            '/^Cannot access (private|protected) property '.\preg_quote($objectType, '/').'::\$'.$propertyPath.'$/',
-            '/^Can\'t get a way to read the property "'.$propertyPath.'" in class '.\preg_quote($objectType, '/').'$/',
-        ];
+        // Both names are literal data. A property path must never be interpreted as a pattern.
+        $message = $e->getMessage();
+        $path = (string) $propertyPath;
 
-        return \array_any($interceptablePatterns, static fn (string $pattern): bool => (bool) \preg_match($pattern, $e->getMessage()));
+        return 'Cannot access private property '.$objectType.'::$'.$path === $message
+            || 'Cannot access protected property '.$objectType.'::$'.$path === $message
+            || 'Can\'t get a way to read the property "'.$path.'" in class '.$objectType === $message;
     }
 }
