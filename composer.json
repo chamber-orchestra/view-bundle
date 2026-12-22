@@ -30,6 +30,8 @@
   },
   "require": {
     "php": "^8.5",
+    "psr/log": "^1.1 || ^2.0 || ^3.0",
+    "symfony/cache-contracts": "^3.8.1",
     "symfony/http-kernel": "8.2.*",
     "symfony/serializer": "8.2.*",
     "symfony/property-access": "8.2.*",

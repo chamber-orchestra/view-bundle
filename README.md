@@ -376,6 +376,8 @@ chamber_orchestra_view:
 
 Signature-based caching (see above) short-circuits the pipeline for payloads whose state is identifiable: `CacheableViewInterface` skips normalization and `json_encode`; `CachedBindView` and `CachedView` additionally skip property binding / view construction. `ViewResponseCache` stores the final JSON string in the configured PSR-6 pool (`response_cache.pool`, default `cache.app`); when disabled or without a pool it degrades to a transparent pass-through.
 
+When a Symfony cache reports a failed save or a PSR-6 pool returns false from save(), the caller still receives the computed payload. If a logger is available, the cache emits at most one warning per minute per service instance, without keys, signatures or payloads.
+
 ## Benchmarks
 
 PHPBench benchmarks are included to measure serialization performance and cache impact. PHPBench is not a Composer dependency (it requires the abandoned `doctrine/annotations`); `bin/phpbench` runs a pinned, sha256-verified PHAR built by `tools/phpbench/build.sh` in the Chamber Orchestra monorepo (override the location with `PHPBENCH_PHAR`). Run from the bundle root:

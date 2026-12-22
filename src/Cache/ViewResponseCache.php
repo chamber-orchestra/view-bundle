@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace ChamberOrchestra\ViewBundle\Cache;
 
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
@@ -46,10 +47,14 @@ final readonly class ViewResponseCache
     private const string JSON_KEY_PREFIX = 'chamber_orchestra.view.v'.self::KEY_VERSION.'.json.';
     private const string NORMALIZED_KEY_PREFIX = 'chamber_orchestra.view.v'.self::KEY_VERSION.'.norm.';
 
+    private ?CacheWriteFailureReporter $failureReporter;
+
     public function __construct(
         private ?CacheItemPoolInterface $pool = null,
         private int $defaultTtl = self::DEFAULT_TTL_SECONDS,
+        ?LoggerInterface $logger = null,
     ) {
+        $this->failureReporter = null === $logger ? null : new CacheWriteFailureReporter($logger);
     }
 
     /**
@@ -117,10 +122,18 @@ final readonly class ViewResponseCache
                 return $produce();
             };
 
-            $value = $this->pool->get($key, $compute);
+            $value = $this->pool->get($key, $compute, null, $metadata);
 
             // INF beta forces a recomputation of a corrupted entry
-            return $accept($value) ? $value : $this->pool->get($key, $compute, \INF);
+            if (!$accept($value)) {
+                $value = $this->pool->get($key, $compute, \INF, $metadata);
+            }
+
+            if ($metadata[ItemInterface::METADATA_SAVE_FAILED] ?? false) {
+                $this->failureReporter?->report();
+            }
+
+            return $value;
         }
 
         $item = $this->pool->getItem($key);
@@ -134,7 +147,9 @@ final readonly class ViewResponseCache
         $item->set($payload);
         $item->expiresAfter($ttl);
 
-        $this->pool->save($item);
+        if (!$this->pool->save($item)) {
+            $this->failureReporter?->report();
+        }
 
         return $payload;
     }

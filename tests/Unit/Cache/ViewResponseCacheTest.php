@@ -15,6 +15,7 @@ use ChamberOrchestra\ViewBundle\Cache\ViewResponseCache;
 use PHPUnit\Framework\TestCase;
 use Psr\Cache\CacheItemInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 final class ViewResponseCacheTest extends TestCase
@@ -182,7 +183,61 @@ final class ViewResponseCacheTest extends TestCase
         self::assertSame(2, $produced);
     }
 
-    private function createPoolExpecting(int $expectedTtl): CacheItemPoolInterface
+    public function testFailedSymfonyWritesStillServePayloadAndWarnOnceWithoutPrivateData(): void
+    {
+        $pool = new class extends ArrayAdapter {
+            public function save(CacheItemInterface $item): bool
+            {
+                return false;
+            }
+        };
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with('Failed to save a view cache entry.', []);
+        $cache = new ViewResponseCache($pool, logger: $logger);
+
+        self::assertSame('private response', $cache->get('private key', null, static fn (): string => 'private response'));
+        self::assertSame([1], $cache->getNormalized('other key', null, static fn (): array => [1]));
+    }
+
+    public function testFailedRepairOfCorruptJsonEntryAlsoWarns(): void
+    {
+        $pool = new class extends ArrayAdapter {
+            public function save(CacheItemInterface $item): bool
+            {
+                return false;
+            }
+
+            public function get(string $key, callable $callback, ?float $beta = null, ?array &$metadata = null): mixed
+            {
+                return \INF === $beta ? parent::get($key, $callback, $beta, $metadata) : 123;
+            }
+        };
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning');
+        $cache = new ViewResponseCache($pool, logger: $logger);
+
+        self::assertSame('{}', $cache->get('private key', null, static fn (): string => '{}'));
+    }
+
+    public function testFailedPsr6WriteStillReturnsPayloadWhenLoggerFails(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->willThrowException(new \RuntimeException('disk full'));
+        $cache = new ViewResponseCache($this->createPoolExpecting(60, false), logger: $logger);
+
+        self::assertSame([1], $cache->getNormalized('key', 60, static fn (): array => [1]));
+    }
+
+    public function testSuccessfulWriteAndHitStaySilent(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+        $cache = new ViewResponseCache(new ArrayAdapter(), logger: $logger);
+        self::assertSame('ok', $cache->get('key', null, static fn (): string => 'ok'));
+        self::assertSame('ok', $cache->get('key', null, static fn (): string => 'other'));
+    }
+
+    private function createPoolExpecting(int $expectedTtl, bool $saved = true): CacheItemPoolInterface
     {
         $item = $this->createMock(CacheItemInterface::class);
         $item->method('isHit')->willReturn(false);
@@ -195,7 +250,7 @@ final class ViewResponseCacheTest extends TestCase
 
         $pool = $this->createMock(CacheItemPoolInterface::class);
         $pool->method('getItem')->willReturn($item);
-        $pool->expects(self::once())->method('save')->willReturn(true);
+        $pool->expects(self::once())->method('save')->willReturn($saved);
 
         return $pool;
     }

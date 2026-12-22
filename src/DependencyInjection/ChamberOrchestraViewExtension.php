@@ -45,6 +45,7 @@ class ChamberOrchestraViewExtension extends Extension
 
         $definition->setArgument('$pool', $config['enabled'] ? new Reference($config['pool'], ContainerInterface::NULL_ON_INVALID_REFERENCE) : null);
         $definition->setArgument('$defaultTtl', $config['default_ttl']);
+        $definition->setArgument('$logger', $config['enabled'] ? new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE) : null);
     }
 
     private function registerViewCache(ContainerBuilder $container): void
