@@ -124,7 +124,8 @@ class BindUtils
 
     public static function isView(\ReflectionType $type): bool
     {
-        return $type instanceof \ReflectionNamedType && \is_a($type->getName(), ViewInterface::class, true);
+        // is_a(..., true) otherwise asks every autoloader to resolve "int", "string", etc.
+        return $type instanceof \ReflectionNamedType && !$type->isBuiltin() && \is_a($type->getName(), ViewInterface::class, true);
     }
 
     public static function isAutoConfigurableType(\ReflectionNamedType $type): bool

@@ -29,6 +29,35 @@ final class BindUtilsTest extends TestCase
         BindView::setBindUtils(null);
     }
 
+    public function testBuiltinTypesNeverReachTheClassAutoloader(): void
+    {
+        $source = new class {
+            public string $name = 'Alice';
+            public int $age = 30;
+        };
+        $target = new class {
+            public ?string $name = null;
+            public int $age;
+        };
+        $requests = [];
+        $spy = static function (string $class) use (&$requests): void {
+            if (\in_array($class, ['string', 'int'], true)) {
+                $requests[] = $class;
+            }
+        };
+
+        $binder = new BindUtils();
+        \spl_autoload_register($spy, true, true);
+        try {
+            $binder->sync($target, $source);
+        } finally {
+            \spl_autoload_unregister($spy);
+        }
+        self::assertSame('Alice', $target->name);
+        self::assertSame(30, $target->age);
+        self::assertSame([], $requests);
+    }
+
     public function testConstructorAcceptsConfigParameters(): void
     {
         $bindUtils = new BindUtils('build-123', true, '/tmp/share');
