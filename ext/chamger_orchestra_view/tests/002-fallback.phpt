@@ -1,7 +1,7 @@
 --TEST--
 Unsupported mappings decline before any assignment, callback, or lazy initialization
 --EXTENSIONS--
-chamber_view
+chamger_orchestra_view
 --FILE--
 <?php
 class FromRow {
@@ -15,7 +15,7 @@ class Row {
     public static string $shared = 'y';
 }
 function decline($out, $in, $names = ['id','title']) {
-    if (chamber_view_try_bind($out, $in, $names) || $out->id !== null) {
+    if (chamger_orchestra_view_try_bind($out, $in, $names) || $out->id !== null) {
         throw new Exception('Partially processed an unsupported plan');
     }
 }

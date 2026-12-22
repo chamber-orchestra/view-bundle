@@ -32,11 +32,20 @@ class IterableView extends View implements NormalizableInterface
                 throw new \RuntimeException(\sprintf('Mapping class %s must implement ViewInterface', $map));
             }
 
+            $batch = \is_array($entries) && \count($entries) > 1 && \extension_loaded('chamger_orchestra_view');
             foreach ($entries as $entry) {
                 if (!\is_object($entry)) {
                     throw new \TypeError(\sprintf('Class mapping expects an object, %s given.', \get_debug_type($entry)));
                 }
-                $mapped[] = new $map($entry);
+                $mapped[] = $item = new $map($entry);
+                if ($batch) {
+                    $batch = false;
+                    if ($item instanceof BindView
+                        && null !== ($all = BindView::tryBindMany($item, $entry, $entries))) {
+                        $mapped = $all;
+                        break;
+                    }
+                }
             }
         } else {
             $map ??= static::map(...);

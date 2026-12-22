@@ -1,0 +1,39 @@
+#ifndef CHAMGER_VIEW_INTERNAL_H
+#define CHAMGER_VIEW_INTERNAL_H
+#include "php.h"
+#include "Zend/zend_lazy_objects.h"
+
+#if PHP_VERSION_ID < 80600 || PHP_VERSION_ID >= 80700
+# error "chamger_orchestra_view currently targets the PHP 8.6 Zend API"
+#endif
+
+#define CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS 128
+
+static inline bool plain_object(zend_object *obj)
+{
+    return obj->ce->type == ZEND_USER_CLASS
+        && obj->handlers == zend_get_std_object_handlers()
+        && !zend_object_is_lazy(obj)
+        && !obj->ce->__get && !obj->ce->__set;
+}
+
+/* Use only declared slots of regular public typed fields. Never dereference
+ * the offsets of static, virtual, inherited private or hooked properties. */
+static inline zend_property_info *plain_property(zend_object *obj, zend_string *name)
+{
+    zend_property_info *info = zend_hash_find_ptr(&obj->ce->properties_info, name);
+    if (!info || !(info->flags & ZEND_ACC_PUBLIC)
+        || (info->flags & (ZEND_ACC_STATIC | ZEND_ACC_VIRTUAL))
+        || info->hooks || !ZEND_TYPE_IS_SET(info->type)
+        || info->ce->type != ZEND_USER_CLASS
+        || !IS_VALID_PROPERTY_OFFSET(info->offset)
+        || OBJ_PROP_TO_NUM(info->offset) >= (uint32_t) obj->ce->default_properties_count) {
+        return NULL;
+    }
+    return info;
+}
+
+PHP_FUNCTION(chamger_orchestra_view_try_bind_many);
+PHP_FUNCTION(chamger_orchestra_view_try_normalize);
+PHP_FUNCTION(chamger_orchestra_view_try_json);
+#endif

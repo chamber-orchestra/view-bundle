@@ -27,6 +27,18 @@ abstract class BindView extends \stdClass implements ViewInterface
         self::getBindUtils()->sync($this, $object);
     }
 
+    /**
+     * @internal
+     *
+     * @param array<mixed> $sources
+     *
+     * @return list<self>|null
+     */
+    public static function tryBindMany(self $first, object $source, array $sources): ?array
+    {
+        return self::getBindUtils()->tryBindMany($first, $source, $sources);
+    }
+
     protected static function getBindUtils(): BindUtils
     {
         return self::$bindUtils ??= new BindUtils();

@@ -1,7 +1,7 @@
 --TEST--
 Only the selected public typed properties are copied, with normal Zend value ownership
 --EXTENSIONS--
-chamber_view
+chamger_orchestra_view
 --FILE--
 <?php
 class Input {
@@ -20,7 +20,7 @@ class Output {
 }
 $in = new Input();
 $out = new Output();
-var_dump(chamber_view_try_bind($out, $in, ['id','title','tags','empty']));
+var_dump(chamger_orchestra_view_try_bind($out, $in, ['id','title','tags','empty']));
 $in->tags[0] = 'changed';
 var_dump($out->id, $out->title, $out->tags[0], $out->empty, $out->other);
 ?>

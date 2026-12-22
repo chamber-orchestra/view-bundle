@@ -13,8 +13,10 @@ namespace ChamberOrchestra\ViewBundle\Serializer\Normalizer;
 
 use ChamberOrchestra\ViewBundle\Cache\ViewResponseCache;
 use ChamberOrchestra\ViewBundle\Serializer\Metadata\ViewMetadataFactory;
+use ChamberOrchestra\ViewBundle\Serializer\NativeProjection;
 use ChamberOrchestra\ViewBundle\View\CachedBindView;
 use ChamberOrchestra\ViewBundle\View\CachedViewInterface;
+use ChamberOrchestra\ViewBundle\View\NativeScalarViewInterface;
 use ChamberOrchestra\ViewBundle\View\ViewInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareInterface;
 use Symfony\Component\Serializer\Normalizer\NormalizerAwareTrait;
@@ -29,6 +31,7 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
     public function __construct(
         private readonly ViewMetadataFactory $metadataFactory,
         ?ViewResponseCache $viewResponseCache = null,
+        private readonly ?NativeProjection $nativeProjection = null,
     ) {
         $this->viewResponseCache = $viewResponseCache?->isEnabled() ? $viewResponseCache : null;
     }
@@ -65,6 +68,13 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
         // so a response served from the cache never pays for the binding
         if ($data instanceof CachedBindView) {
             $data->bind();
+        }
+
+        // A serializer context may carry custom scalar policies. In particular,
+        // don't retry each row after the subscriber declines a whole collection.
+        if ([] === $context && 'json' === $format && $data instanceof NativeScalarViewInterface
+            && null !== ($values = $this->nativeProjection?->tryNormalize($data))) {
+            return $values;
         }
 
         $metadata = $this->metadataFactory->getMetadata($data::class);

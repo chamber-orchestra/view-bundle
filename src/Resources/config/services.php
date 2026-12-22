@@ -74,6 +74,7 @@ return static function (ContainerConfigurator $container): void {
         ->load('ChamberOrchestra\\ViewBundle\\View\\', '../../View/*')
         ->exclude([
             '../../View/ViewInterface.php',
+            '../../View/NativeScalarViewInterface.php',
             '../../View/ResponseViewInterface.php',
         ])
         ->tag('container.excluded')

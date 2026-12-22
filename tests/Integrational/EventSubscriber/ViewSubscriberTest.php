@@ -12,9 +12,11 @@ declare(strict_types=1);
 namespace Tests\Integrational\EventSubscriber;
 
 use ChamberOrchestra\ViewBundle\EventSubscriber\ViewSubscriber;
+use ChamberOrchestra\ViewBundle\Serializer\NativeProjection;
 use ChamberOrchestra\ViewBundle\View\CacheableViewInterface;
 use ChamberOrchestra\ViewBundle\View\CachedBindView;
 use ChamberOrchestra\ViewBundle\View\CachedView;
+use ChamberOrchestra\ViewBundle\View\NativeScalarViewInterface;
 use ChamberOrchestra\ViewBundle\View\SourceCacheSignatureInterface;
 use ChamberOrchestra\ViewBundle\View\View;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -25,6 +27,23 @@ use Symfony\Component\Serializer\SerializerInterface;
 
 final class ViewSubscriberTest extends KernelTestCase
 {
+    public function testScalarProjectionIsWiredAndMatchesTheKernelSerializer(): void
+    {
+        static::bootKernel();
+        $container = static::getContainer();
+        $subscriber = $container->get(ViewSubscriber::class);
+        self::assertInstanceOf(NativeProjection::class, new \ReflectionProperty($subscriber, 'nativeProjection')->getValue($subscriber));
+        $view = new class implements NativeScalarViewInterface {
+            public string $text = '<tag>/Привет';
+            public ?bool $missing = null;
+            public bool $enabled = false;
+        };
+        $event = new ViewEvent($container->get('kernel'), new Request(), HttpKernelInterface::MAIN_REQUEST, $view);
+        $subscriber($event);
+        $expected = $container->get(SerializerInterface::class)->serialize(new \ChamberOrchestra\ViewBundle\View\DataView($view), 'json', ['json_encode_options' => \Symfony\Component\HttpFoundation\JsonResponse::DEFAULT_ENCODING_OPTIONS]);
+        self::assertSame($expected, $event->getResponse()->getContent());
+    }
+
     public function testHandlesViewAndSetsJsonResponse(): void
     {
         static::bootKernel();

@@ -43,7 +43,7 @@ final class NativeBindingTest extends TestCase
         unset($row);
         self::assertNull($ref->get());
         $plans = new \ReflectionProperty($binder, 'nativeFields')->getValue($binder);
-        self::assertSame(\extension_loaded('chamber_view') && \function_exists('chamber_view_try_bind') ? [['id', 'label', 'tags']] : [], \array_values($plans));
+        self::assertSame(\extension_loaded('chamger_orchestra_view') && \function_exists('chamger_orchestra_view_try_bind') ? [['id', 'label', 'tags']] : [], \array_values($plans));
     }
 
     public function testGetterAndHooksRunOnceAndInOrderOnRepeatedRows(): void

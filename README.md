@@ -13,12 +13,14 @@ A Symfony bundle that provides a **typed view layer for JSON API responses**. De
 
 Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
 
-## Optional native binding
+## Optional native binding and JSON
 
-On PHP 8.6, the experimental [chamber_view extension](ext/chamber_view/README.md)
-can accelerate repeated binding of public typed properties. The default PHP
-installation works without it. Build and load the module only in the processes
-where you want to evaluate it.
+On PHP 8.6, the experimental [chamger_orchestra_view extension](ext/chamger_orchestra_view/README.md)
+can bind homogeneous arrays in batches. Implement `NativeScalarViewInterface`
+on a data-only View to opt in to scalar normalization and direct JSON responses.
+This bypasses custom serializer logic on eligible HTTP responses. Only opt in
+when all declared public fields are safe to expose. Standard Composer installs
+continue to use PHP without the extension.
 
 ## Key Features
 

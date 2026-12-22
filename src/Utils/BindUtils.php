@@ -63,6 +63,26 @@ class BindUtils
     }
 
     /**
+     * @internal the first row has already been mapped through sync()
+     *
+     * @param array<mixed> $sources
+     *
+     * @return list<BindView>|null
+     */
+    public function tryBindMany(BindView $first, object $source, array $sources): ?array
+    {
+        $fields = $this->nativeFields[$first::class.'@'.$source::class] ?? null;
+        if (null === $fields || self::class !== $this::class || !\function_exists('chamger_orchestra_view_try_bind_many')) {
+            return null;
+        }
+
+        /** @var list<BindView>|null $result */
+        $result = \chamger_orchestra_view_try_bind_many($first, $sources, $fields);
+
+        return $result;
+    }
+
+    /**
      * Synchronizes properties from source object to target object by copying matching property values.
      *
      * Only properties with matching names and compatible types are synchronized. If a target property
@@ -82,8 +102,8 @@ class BindUtils
 
         $cacheKey = $target::class.'@'.$source::class;
         $bindings = $this->storage[$cacheKey] ?? $this->getIntersectedProperties($target, $source, $cacheKey);
-        if (isset($this->nativeFields[$cacheKey]) && \function_exists('chamber_view_try_bind')
-            && \chamber_view_try_bind($target, $source, $this->nativeFields[$cacheKey])) {
+        if (isset($this->nativeFields[$cacheKey]) && \function_exists('chamger_orchestra_view_try_bind')
+            && \chamger_orchestra_view_try_bind($target, $source, $this->nativeFields[$cacheKey])) {
             return;
         }
 
@@ -251,7 +271,7 @@ class BindUtils
         if ([] !== $properties) {
             $targetReflection = new \ReflectionClass($target);
             $sourceReflection = new \ReflectionClass($source);
-            $native = \extension_loaded('chamber_view') && \count($properties) <= 128
+            $native = \extension_loaded('chamger_orchestra_view') && \count($properties) <= 128
                 && !$source instanceof Proxy && !$target instanceof Proxy
                 && $sourceClass === $source::class && $targetClass === $target::class;
             foreach ($properties as $name => [$targetProperty, $sourceProperty]) {
@@ -270,7 +290,7 @@ class BindUtils
                     && $targetProperty->name === $name && $sourceProperty->name === $name
                     && !$targetProperty->getHooks() && !$sourceProperty->getHooks();
             }
-            if ($native && \function_exists('chamber_view_try_bind')) {
+            if ($native && \function_exists('chamger_orchestra_view_try_bind')) {
                 $this->nativeFields[$cacheKey] = \array_keys($properties);
             }
         }

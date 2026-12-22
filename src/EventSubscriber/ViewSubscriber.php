@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace ChamberOrchestra\ViewBundle\EventSubscriber;
 
 use ChamberOrchestra\ViewBundle\Cache\ViewResponseCache;
+use ChamberOrchestra\ViewBundle\Serializer\NativeProjection;
 use ChamberOrchestra\ViewBundle\View\CacheableViewInterface;
 use ChamberOrchestra\ViewBundle\View\CachedViewInterface;
 use ChamberOrchestra\ViewBundle\View\DataView;
@@ -32,6 +33,7 @@ readonly class ViewSubscriber
     public function __construct(
         private SerializerInterface $serializer,
         ?ViewResponseCache $viewResponseCache = null,
+        private ?NativeProjection $nativeProjection = null,
     ) {
         $this->viewResponseCache = $viewResponseCache?->isEnabled() ? $viewResponseCache : null;
     }
@@ -64,6 +66,10 @@ readonly class ViewSubscriber
 
     private function serialize(ViewInterface $view): string
     {
+        if ($view instanceof DataView && null !== ($json = $this->nativeProjection?->tryJson($view))) {
+            return $json;
+        }
+
         return $this->serializer->serialize(
             $view,
             self::SERIALIZATION_FORMAT,
