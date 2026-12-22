@@ -7,6 +7,14 @@ pdo_sqlite
 --FILE--
 <?php
 $db = new PDO('sqlite::memory:');
+if (PHP_VERSION_ID < 80512) {
+    $stmt = $db->query('SELECT 42 AS id');
+    if (chamger_orchestra_view_try_pdo($stmt, ['id'=>'int'], 100) !== null || $stmt->fetchColumn() !== 42) {
+        throw new LogicException('The fallback needs an untouched cursor.');
+    }
+    echo "ok\n";
+    return;
+}
 $schema = ['id'=>'int', 'name'=>'?string', 'v'=>'float'];
 $stmt = $db->prepare("SELECT 1 AS id, 'a<&🌍' AS name, 1.5 AS v UNION ALL SELECT 2, NULL, 2.5");
 for ($i=0;$i<20;++$i) {

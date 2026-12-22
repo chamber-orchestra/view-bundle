@@ -1,6 +1,6 @@
-# chamger_orchestra_view 0.4.0alpha5
+# chamger_orchestra_view 0.4.0alpha6
 
-An optional, experimental PHP 8.6 extension for ViewBundle. Normal Composer installs
+An optional, experimental PHP 8.5 and 8.6 extension for ViewBundle. Normal Composer installs
 use the PHP implementation. Loading the extension opts a process into native
 binding. This replaces the experimental `chamber_view` module.
 Replace the old extension directive when upgrading. The Symfony extension alias
@@ -14,8 +14,15 @@ metadata and are internal to the integration.
 
 ## Development version
 
-This checkout adds native stream fragments. The published 0.3.0 module remains
-compatible and uses the PHP framing path. For the development build, compile
+Starting with 0.4.0alpha6 the same sources build against PHP 8.5 and 8.6.
+Compile a separate module for each PHP module API, architecture and thread
+safety mode (NTS or ZTS). The build selects the matching JSON error state at
+compile time. Both versions support binding, projection and stream fragments.
+Direct PDO reads require PHP 8.5.12 or later with PDO headers. On 8.5.0–8.5.11
+the bundle reads rows in PHP and can still encode each batch in C.
+
+This checkout adds native stream fragments. On PHP 8.6 the published 0.3.0 module
+remains compatible and uses the PHP framing path. For the development build, compile
 these sources locally. No FFI is required.
 
 For the bundle's fixed JSON_HEX flags, scalar encoding writes integers, booleans
@@ -53,7 +60,7 @@ reports errors. No cursor, database connection or row survives the call.
 
 ViewBundle's `JsonRowProjection::pdoResponse()` reads the full result by default
 and closes the cursor. The caller can set an explicit `maxRows` guard.
-On PHP 8.6 the native encoder reads the ordered aliases from
+The native encoder reads the ordered aliases from
 PDO's statement metadata, calls `fetch(PDO::FETCH_LAZY)` and accesses scalar
 columns through the PDORow dimension handler. It appends to a single JSON
 buffer without retaining a PHP array for each row. The SQL query still needs
@@ -67,7 +74,7 @@ for cursor handling. The extension does not call private driver methods.
 
 ## Build and test
 
-Use the phpize, php-config and PHP CLI from the same PHP 8.6 installation.
+Use the phpize, php-config and PHP CLI from the same PHP 8.5 or 8.6 installation.
 A C compiler, make and autoconf are required. From the extension root (in ViewBundle, change to
 `ext/chamger_orchestra_view` first), build outside the source tree.
 

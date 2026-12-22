@@ -25,6 +25,7 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v2
+          extensions: pdo_sqlite
           coverage: none
 
       - name: Validate composer.json and composer.lock
@@ -49,8 +50,7 @@ jobs:
       - name: Run test suite
         run: composer run-script test
 
-      - name: Test native binding and JSON on PHP 8.6
-        if: matrix.php == '8.6'
+      - name: Test native binding and JSON on PHP ${{ matrix.php }}
         run: |
           build=$(mktemp -d)
           cp -R ext/chamger_orchestra_view/. "$build/"

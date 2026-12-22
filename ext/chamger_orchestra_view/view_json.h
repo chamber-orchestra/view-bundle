@@ -6,6 +6,26 @@
 #include "Zend/zend_smart_str.h"
 #include "ext/json/php_json.h"
 
+/* PHP 8.6 tracks more than the error code. Preserve the entire native state
+ * whenever an encoder declines or promises to leave json_last_error() alone. */
+#if PHP_VERSION_ID >= 80600
+typedef php_json_error_details view_json_state;
+# define VIEW_JSON_STATE JSON_G(error_details)
+# define VIEW_JSON_ERROR (VIEW_JSON_STATE.code)
+static inline void view_clear_json_error(void)
+{
+    php_json_error_details_clear(&VIEW_JSON_STATE);
+}
+#else
+typedef php_json_error_code view_json_state;
+# define VIEW_JSON_STATE JSON_G(error_code)
+# define VIEW_JSON_ERROR VIEW_JSON_STATE
+static inline void view_clear_json_error(void)
+{
+    VIEW_JSON_STATE = PHP_JSON_ERROR_NONE;
+}
+#endif
+
 #if defined(__aarch64__) && defined(__ARM_NEON) && !defined(VIEW_NO_NEON)
 # include <arm_neon.h>
 # define VIEW_ASCII_LIMIT 256

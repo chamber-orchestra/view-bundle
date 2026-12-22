@@ -15,7 +15,7 @@ Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in
 
 ## Optional native binding and JSON
 
-On PHP 8.6, the experimental [chamger_orchestra_view extension](ext/chamger_orchestra_view/README.md)
+On PHP 8.5 and 8.6, the experimental [chamger_orchestra_view extension](ext/chamger_orchestra_view/README.md)
 can bind homogeneous arrays in batches. Implement `NativeScalarViewInterface`
 on a data-only View to opt in to scalar normalization and direct JSON responses.
 This bypasses custom serializer logic on eligible HTTP responses. Only opt in
@@ -29,9 +29,14 @@ use NEON for ASCII strings with up to 32 escapes. Unsupported values and invalid
 UTF-8 retain the standard JSON handling. The bundle detects stream support at
 runtime and also works with the published 0.3.0 module. No FFI is required.
 
-### Direct and streaming JSON on PHP 8.6
+### Direct and streaming JSON on PHP 8.5 and 8.6
 
-The optional [0.3.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view)
+For PHP 8.5, build the [local 0.4.0alpha6 sources](ext/chamger_orchestra_view/README.md#build-and-test).
+The same sources work on PHP 8.6. Compile separately for the target PHP
+module API, CPU architecture and NTS/ZTS mode. Run the extension tests and
+verify `php --ri chamger_orchestra_view` in the target environment.
+
+On PHP 8.6, the optional [0.3.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view)
 is distributed through [PIE](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view).
 Install with `pie install chamber-orchestra/chamger-orchestra-view:0.3.0`
 in your target PHP environment. Rebuild the Symfony cache after schema changes.
@@ -59,6 +64,8 @@ Use `JsonRowProjection` for read-only endpoints whose public fields and JSON typ
 are known in advance. It returns a Symfony response directly. No additional
 Doctrine dependency is required by the bundle. Native scalar row encoding is available from the
 experimental 0.4.0alpha4 build, with direct PDO support from 0.4.0alpha5.
+On PHP 8.5 use alpha6. Direct PDO reads need PHP 8.5.12 or later. Earlier
+8.5 releases use the PHP cursor loop with native batch encoding when available.
 Earlier modules use PHP for any missing helper.
 
 With Doctrine ORM, keep the existing scoped query, filters, parameters and order.

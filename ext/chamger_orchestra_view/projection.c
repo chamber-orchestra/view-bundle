@@ -168,10 +168,10 @@ static void project(INTERNAL_FUNCTION_PARAMETERS, bool encode)
 
     smart_str buffer = {0};
     smart_str *json = encode ? &buffer : NULL;
-    php_json_error_details saved = JSON_G(error_details);
+    view_json_state saved = VIEW_JSON_STATE;
     bool ok = true;
     if (encode) {
-        php_json_error_details_clear(&JSON_G(error_details));
+        view_clear_json_error();
         smart_str_appends(json, "{\"data\":");
     }
     if (list) {
@@ -214,8 +214,8 @@ static void project(INTERNAL_FUNCTION_PARAMETERS, bool encode)
         }
         return;
     }
-    if (!ok || JSON_G(error_details).code != PHP_JSON_ERROR_NONE) {
-        JSON_G(error_details) = saved;
+    if (!ok || VIEW_JSON_ERROR != PHP_JSON_ERROR_NONE) {
+        VIEW_JSON_STATE = saved;
         smart_str_free(json);
         RETURN_NULL();
     }

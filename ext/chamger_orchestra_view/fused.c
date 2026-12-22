@@ -120,8 +120,8 @@ static void map_json(INTERNAL_FUNCTION_PARAMETERS, bool fragment)
     mapped_field *fields = find_plan(Z_OBJCE_P(head), ce, names);
     size_t encoded_bytes = 0;
     uint32_t count = 0;
-    php_json_error_details saved = JSON_G(error_details);
-    php_json_error_details_clear(&JSON_G(error_details));
+    view_json_state saved = VIEW_JSON_STATE;
+    view_clear_json_error();
     smart_str buf = {0};
     if (fields) {
         count = zend_hash_num_elements(names);
@@ -202,7 +202,7 @@ static void map_json(INTERNAL_FUNCTION_PARAMETERS, bool fragment)
             smart_str_appendc(&buf, '}');
         }
     } ZEND_HASH_FOREACH_END();
-    if (JSON_G(error_details).code != PHP_JSON_ERROR_NONE) {
+    if (VIEW_JSON_ERROR != PHP_JSON_ERROR_NONE) {
         goto decline;
     }
     if (close) {
@@ -221,7 +221,7 @@ static void map_json(INTERNAL_FUNCTION_PARAMETERS, bool fragment)
     RETURN_STR(buf.s);
 
 decline:
-    JSON_G(error_details) = saved;
+    VIEW_JSON_STATE = saved;
     smart_str_free(&buf);
     if (fields == local) {
         for (uint32_t i = 0; i < count; ++i) {

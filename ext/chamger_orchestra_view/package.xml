@@ -5,7 +5,7 @@
     xsi:schemaLocation="http://pear.php.net/dtd/package-2.0 http://pear.php.net/dtd/package-2.0.xsd">
     <name>chamger_orchestra_view</name>
     <channel>pecl.php.net</channel>
-    <summary>Optional native ViewBundle binding, projection and JSON encoding for PHP 8.6</summary>
+    <summary>Optional native ViewBundle binding, projection and JSON encoding for PHP 8.5 and 8.6</summary>
     <description>Accelerates supported data-only views in Chamber Orchestra ViewBundle. Distributed as a standalone source archive for local installation.</description>
     <lead>
         <name>Andrew Lukin</name>
@@ -16,15 +16,15 @@
     </lead>
     <date>2026-12-22</date>
     <version>
-        <release>0.4.0alpha5</release>
-        <api>0.4.0alpha5</api>
+        <release>0.4.0alpha6</release>
+        <api>0.4.0alpha6</api>
     </version>
     <stability>
         <release>alpha</release>
         <api>alpha</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Project bounded PDO pages directly to JSON with validated column aliases.</notes>
+    <notes>Support PHP 8.5 and 8.6 with version-specific JSON error handling.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
@@ -58,13 +58,14 @@
                 <file name="016-unicode.phpt" role="test" />
                 <file name="017-rows.phpt" role="test" />
                 <file name="018-pdo.phpt" role="test" />
+                <file name="019-json-state.phpt" role="test" />
             </dir>
         </dir>
     </contents>
     <dependencies>
         <required>
             <php>
-                <min>8.6.0</min>
+                <min>8.5.0</min>
                 <max>8.6.99</max>
             </php>
             <pearinstaller>

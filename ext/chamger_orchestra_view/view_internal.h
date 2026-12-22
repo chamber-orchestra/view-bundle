@@ -3,8 +3,8 @@
 #include "php.h"
 #include "Zend/zend_lazy_objects.h"
 
-#if PHP_VERSION_ID < 80600 || PHP_VERSION_ID >= 80700
-# error "chamger_orchestra_view currently targets the PHP 8.6 Zend API"
+#if PHP_VERSION_ID < 80500 || PHP_VERSION_ID >= 80700
+# error "chamger_orchestra_view requires PHP 8.5 or 8.6"
 #endif
 
 #define CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS 128
