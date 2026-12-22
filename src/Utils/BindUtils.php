@@ -34,14 +34,12 @@ class BindUtils
     private string $version;
     private ?string $warmCachePath;
 
-    /** @var array<string, array<string, array{0: \ReflectionProperty, 1: \ReflectionProperty}>> */
+    /** @var array<string, list<array{\ReflectionProperty, \ReflectionProperty, string, string}>> */
     private array $storage = [];
 
     /** @var array<string, array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>>|null */
     private ?array $warmedCache = null;
 
-    /** @var array<string, string> Getter method name per "Class::property"; empty string means direct property access */
-    private array $getterCache = [];
     private ReflectionService $reflectionService;
     private ?ReflectionPropertyAccessor $accessor = null;
 
@@ -75,16 +73,13 @@ class BindUtils
             $source->__load();
         }
 
-        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty]) {
-            /** @var \ReflectionProperty $targetProperty */
-            /* @var \ReflectionProperty $sourceProperty */
-
+        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter]) {
             // Skip properties that already have non-null values
-            if ($this->hasNonNullValue($target, $targetProperty)) {
+            if ($this->hasNonNullValue($target, $targetProperty, $targetGetter)) {
                 continue;
             }
 
-            $this->writeTargetValue($target, $targetProperty, $this->getValue($targetProperty, $sourceProperty, $source));
+            $this->writeTargetValue($target, $targetProperty, $this->getValue($targetProperty, $sourceProperty, $source, $sourceGetter));
         }
     }
 
@@ -133,9 +128,9 @@ class BindUtils
         return \array_any([BindView::class, IterableView::class], static fn ($class) => \is_a($type->getName(), $class, true));
     }
 
-    private function getValue(\ReflectionProperty $targetProperty, \ReflectionProperty $sourceProperty, object $source): mixed
+    private function getValue(\ReflectionProperty $targetProperty, \ReflectionProperty $sourceProperty, object $source, string $sourceGetter): mixed
     {
-        if (null === $value = $this->readSourceValue($source, $sourceProperty)) {
+        if (null === $value = $this->readSourceValue($source, $sourceProperty, $sourceGetter)) {
             return null;
         }
 
@@ -161,10 +156,8 @@ class BindUtils
      *
      * Getters take priority over direct property access, mirroring PropertyAccessor semantics.
      */
-    private function hasNonNullValue(object $target, \ReflectionProperty $property): bool
+    private function hasNonNullValue(object $target, \ReflectionProperty $property, string $getter): bool
     {
-        $getter = $this->resolveGetter($target::class, $property->getName());
-
         if ('' !== $getter) {
             return null !== $target->{$getter}();
         }
@@ -188,10 +181,8 @@ class BindUtils
         $this->getAccessor()->setValue($target, $property->getName(), $value);
     }
 
-    private function readSourceValue(object $source, \ReflectionProperty $property): mixed
+    private function readSourceValue(object $source, \ReflectionProperty $property, string $getter): mixed
     {
-        $getter = $this->resolveGetter($source::class, $property->getName());
-
         if ('' !== $getter) {
             return $source->{$getter}();
         }
@@ -204,21 +195,12 @@ class BindUtils
     }
 
     /**
-     * Resolve a public getter ("get"/"is"/"has" prefix) for the property, cached per class.
-     *
-     * @param class-string $className
+     * @param \ReflectionClass<object> $reflection
      *
      * @return string The getter method name, or an empty string when the property must be read directly
      */
-    private function resolveGetter(string $className, string $propertyName): string
+    private static function resolveGetter(\ReflectionClass $reflection, string $propertyName): string
     {
-        $cacheKey = $className.'::'.$propertyName;
-
-        if (isset($this->getterCache[$cacheKey])) {
-            return $this->getterCache[$cacheKey];
-        }
-
-        $reflection = new \ReflectionClass($className);
         $suffix = \ucfirst($propertyName);
 
         foreach (['get', 'is', 'has'] as $prefix) {
@@ -231,11 +213,11 @@ class BindUtils
             $reflectionMethod = $reflection->getMethod($method);
 
             if ($reflectionMethod->isPublic() && !$reflectionMethod->isStatic() && 0 === $reflectionMethod->getNumberOfRequiredParameters()) {
-                return $this->getterCache[$cacheKey] = $method;
+                return $method;
             }
         }
 
-        return $this->getterCache[$cacheKey] = '';
+        return '';
     }
 
     private function isTypedIterableView(\ReflectionProperty $property): bool
@@ -272,27 +254,51 @@ class BindUtils
     }
 
     /**
-     * @return array<string, array{0: \ReflectionProperty, 1: \ReflectionProperty}>
+     * @return list<array{\ReflectionProperty, \ReflectionProperty, string, string}>
      *
      * @throws \ReflectionException
      */
     private function getIntersectedProperties(object $target, object $source): array
     {
-        $targetClassName = RealClass::of($target);
-        $sourceClassName = RealClass::of($source);
-        $cacheKey = $targetClassName.'@'.$sourceClassName;
-
-        // 1. Check runtime cache
+        // Properties are mapped on real classes, but a proxy may supply its own getters.
+        $cacheKey = $target::class.'@'.$source::class;
         if (isset($this->storage[$cacheKey])) {
             return $this->storage[$cacheKey];
         }
 
-        // 2. Check warmed cache
-        if ($warmed = $this->loadFromWarmedCache($cacheKey)) {
-            return $this->storage[$cacheKey] = $warmed;
+        $targetClass = RealClass::of($target);
+        $sourceClass = RealClass::of($source);
+        $properties = $this->loadFromWarmedCache($targetClass.'@'.$sourceClass)
+            ?? $this->reflectProperties($targetClass, $sourceClass);
+
+        $bindings = [];
+        if ([] !== $properties) {
+            $targetReflection = new \ReflectionClass($target);
+            $sourceReflection = new \ReflectionClass($source);
+            foreach ($properties as $name => [$targetProperty, $sourceProperty]) {
+                $bindings[] = [
+                    $targetProperty, $sourceProperty,
+                    self::resolveGetter($targetReflection, $name),
+                    self::resolveGetter($sourceReflection, $name),
+                ];
+            }
         }
 
-        // 3. Fall back to reflection
+        if (\count($this->storage) >= self::MAX_CACHE_SIZE) {
+            unset($this->storage[\array_key_first($this->storage)]);
+        }
+
+        return $this->storage[$cacheKey] = $bindings;
+    }
+
+    /**
+     * @param class-string $targetClassName
+     * @param class-string $sourceClassName
+     *
+     * @return array<string, array{\ReflectionProperty, \ReflectionProperty}>
+     */
+    private function reflectProperties(string $targetClassName, string $sourceClassName): array
+    {
         $targetProperties = $this->reflectionService->getReflectionProperties($targetClassName);
         $sourceProperties = $this->reflectionService->getReflectionProperties($sourceClassName);
 
@@ -316,11 +322,7 @@ class BindUtils
             $intersection[$propertyName] = [$targetProperty, $sourceProperty];
         }
 
-        if (\count($this->storage) >= self::MAX_CACHE_SIZE) {
-            unset($this->storage[\array_key_first($this->storage)]);
-        }
-
-        return $this->storage[$cacheKey] = $intersection;
+        return $intersection;
     }
 
     /**

@@ -13,6 +13,7 @@ namespace Tests\Unit\CacheWarmer;
 
 use ChamberOrchestra\ViewBundle\Attribute\BindsFrom;
 use ChamberOrchestra\ViewBundle\CacheWarmer\BindUtilsCacheWarmer;
+use ChamberOrchestra\ViewBundle\Utils\BindUtils;
 use ChamberOrchestra\ViewBundle\View\BindView;
 use PHPUnit\Framework\TestCase;
 
@@ -35,6 +36,34 @@ final class BindUtilsCacheWarmerTest extends TestCase
             \array_map('unlink', \glob($this->cacheDir.'/*'));
             \rmdir($this->cacheDir);
         }
+    }
+
+    public function testWarmedGetterMappingsStayBoundedAndReadFreshValues(): void
+    {
+        $source = new class {
+            public string $title = 'first';
+
+            public function getTitle(): string
+            {
+                return 'via-'.$this->title;
+            }
+        };
+        $target = new class {
+            public ?string $title = null;
+        };
+        new BindUtilsCacheWarmer([$source::class, $target::class], '', 'test-build')->warmUp($this->cacheDir);
+        $binder = new BindUtils('test-build', false, $this->cacheDir);
+        $storage = new \ReflectionProperty($binder, 'storage');
+        $limit = new \ReflectionClass($binder)->getConstant('MAX_CACHE_SIZE');
+        $storage->setValue($binder, \array_fill(0, $limit, []));
+
+        $binder->sync($target, $source);
+        self::assertSame('via-first', $target->title);
+        $source->title = 'second';
+        $target->title = null;
+        $binder->sync($target, $source);
+        self::assertSame('via-second', $target->title);
+        self::assertCount($limit, $storage->getValue($binder));
     }
 
     public function testIsOptional(): void
