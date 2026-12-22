@@ -48,6 +48,68 @@ final readonly class JsonRowProjection
         return JsonResponse::fromJsonString([] === $rows ? '{"data":[]}' : $this->encode($rows, $numeric, true, true));
     }
 
+    /** Consume and close an executed, dedicated statement, including on failure. */
+    public function pdoResponse(\PDOStatement $statement, int $maxRows = 100): JsonResponse
+    {
+        try {
+            if ($maxRows < 1) {
+                throw new \InvalidArgumentException('Expected a positive page limit.');
+            }
+            if (\extension_loaded('chamger_orchestra_view') && \function_exists('chamger_orchestra_view_try_pdo')) {
+                /** @var string|null $body */
+                $body = \chamger_orchestra_view_try_pdo($statement, $this->fields, $maxRows);
+                if (null !== $body) {
+                    return JsonResponse::fromJsonString($body);
+                }
+            }
+            if ($statement->columnCount() !== \count($this->fields)) {
+                throw new \UnexpectedValueException('Unexpected result width.');
+            }
+            $json = '';
+            foreach ($this->chunks($this->fetch($statement, $maxRows), 64, \array_keys($this->fields)) as $part) {
+                $json .= $part;
+            }
+
+            return JsonResponse::fromJsonString($json);
+        } finally {
+            $statement->closeCursor();
+        }
+    }
+
+    /** @return \Generator<int, mixed> */
+    private function fetch(\PDOStatement $statement, int $maxRows): \Generator
+    {
+        // PostgreSQL may issue a catalog query for each getColumnMeta() call.
+        $row = $statement->fetch(\PDO::FETCH_ASSOC);
+        if (false === $row) {
+            if ('00000' !== $statement->errorCode()) {
+                throw new \RuntimeException('Unable to read the complete result.');
+            }
+            $index = 0;
+            foreach ($this->fields as $name => $_) {
+                $meta = $statement->getColumnMeta($index++);
+                if (($meta['name'] ?? null) !== $name) {
+                    throw new \UnexpectedValueException('Column aliases or order differ from the declared projection.');
+                }
+            }
+
+            return;
+        }
+        if (\array_keys($row) !== \array_keys($this->fields)) {
+            throw new \UnexpectedValueException('Column aliases or order differ from the declared projection.');
+        }
+        yield \array_values($row);
+        while (false !== ($row = $statement->fetch(\PDO::FETCH_NUM))) {
+            if (0 === --$maxRows) {
+                throw new \OverflowException('Result exceeds the page limit.');
+            }
+            yield $row;
+        }
+        if ('00000' !== $statement->errorCode()) {
+            throw new \RuntimeException('Unable to read the complete result.');
+        }
+    }
+
     /**
      * @param iterable<mixed>   $rows
      * @param list<string>|null $columns Actual result metadata for numeric rows

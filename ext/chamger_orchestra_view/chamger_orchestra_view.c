@@ -113,7 +113,14 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_rows, 0, 5, IS_STRING, 1)
     ZEND_ARG_TYPE_INFO(0, last, _IS_BOOL, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pdo_rows, 0, 3, IS_STRING, 1)
+    ZEND_ARG_OBJ_INFO(0, statement, PDOStatement, 0)
+    ZEND_ARG_TYPE_INFO(0, fields, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, maxRows, IS_LONG, 0)
+ZEND_END_ARG_INFO()
+
 static const zend_function_entry chamger_orchestra_view_functions[] = {
+    PHP_FE(chamger_orchestra_view_try_pdo, arginfo_pdo_rows)
     PHP_FE(chamger_orchestra_view_try_rows, arginfo_rows)
     PHP_FE(chamger_orchestra_view_try_bind, arginfo_chamger_orchestra_view_try_bind)
     PHP_FE(chamger_orchestra_view_try_bind_many, arginfo_bind_many)
@@ -150,7 +157,7 @@ zend_module_entry chamger_orchestra_view_module_entry = {
     PHP_RINIT(chamger_orchestra_view),
     PHP_RSHUTDOWN(chamger_orchestra_view),
     NULL,
-    "0.4.0alpha4",
+    "0.4.0alpha5",
     PHP_MODULE_GLOBALS(chamger_orchestra_view),
     NULL, NULL, NULL,
     STANDARD_MODULE_PROPERTIES_EX

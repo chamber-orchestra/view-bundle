@@ -1,4 +1,4 @@
-# chamger_orchestra_view 0.4.0alpha4
+# chamger_orchestra_view 0.4.0alpha5
 
 An optional, experimental PHP 8.6 extension for ViewBundle. Normal Composer installs
 use the PHP implementation. Loading the extension opts a process into native
@@ -48,6 +48,21 @@ The bundle checks numeric column metadata against the ordered aliases. Named
 rows use exact keys. The native encoder rejects mismatches, references and
 invalid values before returning any fragment. PHP handles declined batches and
 reports errors. No cursor, database connection or row survives the call.
+
+## Bounded PDO pages
+
+ViewBundle's `JsonRowProjection::pdoResponse()` defaults to 100 rows and owns
+cursor cleanup. On PHP 8.6 the native encoder reads the ordered aliases from
+PDO's statement metadata, calls `fetch(PDO::FETCH_LAZY)` and accesses scalar
+columns through the PDORow dimension handler. It appends to a single JSON
+buffer without retaining a PHP array for each row. The SQL query still needs
+a LIMIT and the driver may buffer results.
+
+The fast path requires a standard PDOStatement, available metadata, no bound
+output columns and up to 128 projected fields. Unsupported statements fall
+back before the first fetch. Once reading starts, errors propagate without a
+retry. Builds without PDO headers or compiled with `-DVIEW_NO_PDO` use PHP
+for cursor handling. The extension does not call private driver methods.
 
 ## Build and test
 

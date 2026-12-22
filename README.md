@@ -100,6 +100,36 @@ try {
 }
 ~~~
 
+For a dedicated PDO list query, `pdoResponse()` consumes and closes an already
+executed statement, even on error. Use the same projection as above. Bind the
+authorized scope and put the page size in SQL. Direct PDO bypasses ORM filters
+and DBAL middleware. Apply all access rules and soft-delete filters explicitly.
+
+~~~php
+$size = max(1, min(100, $requestedSize));
+$stmt = $pdo->prepare(
+    'SELECT id, title, price_cents AS "priceCents", note FROM products
+     WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id LIMIT ?'
+);
+$stmt->bindValue(1, $authorizedTenantId, PDO::PARAM_INT);
+$stmt->bindValue(2, $size, PDO::PARAM_INT);
+$stmt->execute();
+
+return $projection->pdoResponse($stmt, maxRows: $size);
+~~~
+
+Pass a fresh, unread result with matching aliases in projection order and
+exact PHP scalar types. The positive row limit defaults to 100. Reading one
+extra row throws `OverflowException` before any response is returned. This
+bounds the number of rows encoded. The driver may buffer the query and the
+complete JSON body still occupies memory. Limit large fields in SQL as well.
+
+The optional native path reads a lazy row at a time. PHP alone and older
+extension builds use batches of up to 64 rows. For nonempty pages the first
+row supplies the aliases. Empty pages in PHP require `getColumnMeta()`.
+On PostgreSQL, per-column metadata lookups can add catalog queries, so prefer
+named DBAL rows or this PDO method over a numeric path that needs such lookups.
+
 For exports, read a bounded batch at a time. This example opens the cursor when
 Symfony starts sending the response and closes it even on projection errors.
 Some database drivers may buffer the result internally.
