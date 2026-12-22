@@ -69,28 +69,67 @@ final class NativeProjection
 
     private function mapJson(ProjectedCollection $collection): ?string
     {
+        $sources = $collection->sources();
         $class = $collection->viewClass();
-        if (!\function_exists('chamger_orchestra_view_try_map_json')
-            || !\is_a($class, NativeScalarViewInterface::class, true)
-            || \is_a($class, CacheableViewInterface::class, true)
-            || \is_a($class, NormalizableInterface::class, true)
-            || \is_a($class, ResponseViewInterface::class, true)) {
+        if (!\function_exists('chamger_orchestra_view_try_map_json')) {
             return null;
         }
-        $sources = $collection->sources();
+        $fields = $this->mappedFields($sources, $class);
+        if (null === $fields) {
+            return null;
+        }
+
         if ([] === $sources) {
             return '{"data":[]}';
-        }
-        $first = $sources[\array_key_first($sources)];
-        $fields = $this->metadata->getProjectionFields($class);
-        if (!\is_object($first) || !BindView::canProject($class, $first, $fields)) {
-            return null;
         }
 
         /** @var string|null $json */
         $json = \chamger_orchestra_view_try_map_json($sources, $class, $fields);
 
         return $json;
+    }
+
+    /**
+     * @internal
+     *
+     * @param non-empty-list<object> $sources
+     * @param class-string<BindView> $class
+     */
+    public function tryChunk(array $sources, string $class, bool $first, bool $last, int $options = JsonResponse::DEFAULT_ENCODING_OPTIONS): ?string
+    {
+        if (15 !== $options || !\extension_loaded('chamger_orchestra_view')
+            || !\function_exists('chamger_orchestra_view_try_map_chunk')
+            || null === ($fields = $this->mappedFields($sources, $class))) {
+            return null;
+        }
+
+        /** @var string|null $json */
+        $json = \chamger_orchestra_view_try_map_chunk($sources, $class, $fields, $first, $last);
+
+        return $json;
+    }
+
+    /**
+     * @param array<mixed>           $sources
+     * @param class-string<BindView> $class
+     *
+     * @return list<string>|null
+     */
+    private function mappedFields(array $sources, string $class): ?array
+    {
+        if (!\is_a($class, NativeScalarViewInterface::class, true)
+            || \is_a($class, CacheableViewInterface::class, true)
+            || \is_a($class, NormalizableInterface::class, true)
+            || \is_a($class, ResponseViewInterface::class, true)) {
+            return null;
+        }
+        if ([] === $sources) {
+            return [];
+        }
+        $first = $sources[\array_key_first($sources)];
+        $fields = $this->metadata->getProjectionFields($class);
+
+        return \is_object($first) && BindView::canProject($class, $first, $fields) ? $fields : null;
     }
 
     /**

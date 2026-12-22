@@ -22,6 +22,10 @@ This bypasses custom serializer logic on eligible HTTP responses. Only opt in
 when all declared public fields are safe to expose. Standard Composer installs
 continue to use PHP without the extension.
 
+The local development extension additionally emits complete stream fragments.
+The bundle detects that capability at runtime and also works with the published
+0.3.0 module. Neither path requires enabling FFI.
+
 ### Direct and streaming JSON on PHP 8.6
 
 The optional [0.3.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view)

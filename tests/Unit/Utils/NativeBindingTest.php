@@ -17,6 +17,53 @@ use Symfony\Component\PropertyAccess\Exception\UninitializedPropertyException;
 
 final class NativeBindingTest extends TestCase
 {
+    public function testPlainPhpBindingKeepsNullCoercionAndExistingValues(): void
+    {
+        $source = new class {
+            public int|string $id = '12';
+            public ?string $text = null;
+            public array $tags = [1, 2];
+        };
+        $target = new class {
+            public int $id;
+            public ?string $text;
+            public array $tags = [42];
+        };
+        $binder = new BindUtils();
+        $binder->sync($target, $source);
+        self::assertSame(['id' => 12, 'text' => null, 'tags' => [42]], \get_object_vars($target));
+        if (!\extension_loaded('chamger_orchestra_view')) {
+            self::assertCount(1, new \ReflectionProperty($binder, 'plainPairs')->getValue($binder));
+        }
+        $source->id = 33;
+        $source->text = 'fresh';
+        $binder->sync($target, $source);
+        self::assertSame(['id' => 12, 'text' => 'fresh', 'tags' => [42]], \get_object_vars($target));
+    }
+
+    public function testPlainPhpBindingNeverConsultsMagicIsset(): void
+    {
+        $source = new class {
+            public int $id = 2;
+
+            public function __isset(string $name): bool
+            {
+                throw new \LogicException();
+            }
+        };
+        $target = new class {
+            public int $id;
+
+            public function __isset(string $name): bool
+            {
+                throw new \LogicException();
+            }
+        };
+        unset($target->id);
+        new BindUtils()->sync($target, $source);
+        self::assertSame(2, $target->id);
+    }
+
     public function testRepeatedRowsUseOnlyMappedFieldsAndNeverRetainSourceObjects(): void
     {
         $binder = new BindUtils();

@@ -69,13 +69,13 @@ final readonly class JsonCollectionStream
         foreach ($sources as $source) {
             $batch[] = $source;
             if (\count($batch) === $batchSize) {
-                yield $prefix.$this->encode($batch, $viewClass);
+                yield $this->encode($batch, $viewClass, $prefix, false);
                 $batch = [];
                 $prefix = ',';
             }
         }
         if ([] !== $batch) {
-            yield $prefix.$this->encode($batch, $viewClass).']}';
+            yield $this->encode($batch, $viewClass, $prefix, true);
         } else {
             yield (',' === $prefix ? '' : $prefix).']}';
         }
@@ -85,20 +85,30 @@ final readonly class JsonCollectionStream
      * @param non-empty-list<object> $batch
      * @param class-string<BindView> $viewClass
      */
-    private function encode(array $batch, string $viewClass): string
+    private function encode(array $batch, string $viewClass, string $prefix, bool $last): string
     {
-        $json = $this->projection->tryJson(new DataView(new ProjectedCollection($batch, $viewClass)));
-        if (null !== $json) {
-            return \substr($json, 9, -2);
+        $suffix = $last ? ']}' : '';
+        if (\extension_loaded('chamger_orchestra_view')) {
+            if (\function_exists('chamger_orchestra_view_try_map_chunk')) {
+                $chunk = $this->projection->tryChunk($batch, $viewClass, ',' !== $prefix, $last);
+                if (null !== $chunk) {
+                    return $chunk;
+                }
+            } else {
+                $json = $this->projection->tryJson(new DataView(new ProjectedCollection($batch, $viewClass)));
+                if (null !== $json) {
+                    return $prefix.\substr($json, 9, -2).$suffix;
+                }
+            }
         }
 
         $json = $this->serializer->serialize(new IterableView($batch, $viewClass), 'json', [
             'json_encode_options' => JsonResponse::DEFAULT_ENCODING_OPTIONS,
         ]);
-        if (!\str_starts_with($json, '[') || !\str_ends_with($json, ']') || '' === \trim(\substr($json, 1, -1))) {
+        if (!\str_starts_with($json, '[') || !\str_ends_with($json, ']') || '' === \trim($contents = \substr($json, 1, -1))) {
             throw new \UnexpectedValueException('Expected a non-empty JSON list for this batch.');
         }
 
-        return \substr($json, 1, -1);
+        return $prefix.$contents.$suffix;
     }
 }

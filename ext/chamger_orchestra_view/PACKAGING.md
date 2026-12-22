@@ -38,7 +38,7 @@ pecl package package.xml
 ```
 
 To install a verified local archive in a dedicated PHP 8.6 environment, run
-`pecl install --offline ./chamger_orchestra_view-0.3.0.tgz`. Enable the
+`pecl install --offline ./chamger_orchestra_view-0.4.0alpha1.tgz`. Enable the
 module only once. Check the PHP module version before starting workers.
 
 ## PIE distribution
@@ -50,8 +50,6 @@ and sources. Keep version numbers in the C module, package.xml and release tag
 in sync. Test both NTS and ZTS builds and review the files included in the
 release. No Windows binaries are provided.
 
-Follow the [PIE maintainer guide](https://github.com/php/pie/blob/main/docs/extension-maintainers.md)
-and [submit the extension repository to Packagist](https://packagist.org/packages/submit).
-Once the release is indexed, verify it in a fresh PHP 8.6 environment with
-`pie install chamber-orchestra/chamger-orchestra-view:0.3.0`. Until then,
-use the local source tree or the archive.
+The [published 0.3.0 release](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
+is available via PIE. The 0.4.0alpha1 source tree is a development build.
+For future releases, follow the [PIE maintainer guide](https://github.com/php/pie/blob/main/docs/extension-maintainers.md).

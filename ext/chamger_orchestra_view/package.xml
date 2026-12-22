@@ -16,15 +16,15 @@
     </lead>
     <date>2026-12-22</date>
     <version>
-        <release>0.3.0</release>
-        <api>0.3.0</api>
+        <release>0.4.0alpha1</release>
+        <api>0.4.0alpha1</api>
     </version>
     <stability>
         <release>alpha</release>
         <api>alpha</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Add direct JSON projection from source collections and support eligible nested views.</notes>
+    <notes>Emit complete stream fragments and optimize scalar JSON output.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
@@ -36,6 +36,7 @@
             <file name="collection.c" role="src" />
             <file name="fused.c" role="src" />
             <file name="projection.c" role="src" />
+            <file name="view_json.h" role="src" />
             <file name="view_internal.h" role="src" />
             <dir name="tests">
                 <file name="001-bind.phpt" role="test" />
@@ -45,6 +46,8 @@
                 <file name="005-guards.phpt" role="test" />
                 <file name="006-fused.phpt" role="test" />
                 <file name="007-nested.phpt" role="test" />
+                <file name="008-stream.phpt" role="test" />
+                <file name="009-json-bytes.phpt" role="test" />
             </dir>
         </dir>
     </contents>

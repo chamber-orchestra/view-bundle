@@ -1,4 +1,4 @@
-# chamger_orchestra_view 0.3.0
+# chamger_orchestra_view 0.4.0alpha1
 
 An optional, experimental PHP 8.6 extension for ViewBundle. Normal Composer installs
 use the PHP implementation. Loading the extension opts a process into native
@@ -11,6 +11,14 @@ installation. The standalone package name is `chamber-orchestra/chamger-orchestr
 Use the [ViewBundle](https://github.com/chamber-orchestra/view-bundle)
 integration matching this release. Exported functions require trusted mapping
 metadata and are internal to the integration.
+
+## Development version
+
+This checkout adds native stream fragments. The published 0.3.0 module remains
+compatible and uses the PHP framing path. For the development build, compile
+these sources locally. Standard JSON escaping and float conversion remain in
+ext/json. Simple ASCII strings up to 64 bytes and integers and booleans can
+be written directly to the buffer. The extension does not require FFI.
 
 ## Build and test
 

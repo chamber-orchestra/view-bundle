@@ -2,9 +2,7 @@
 #ifdef HAVE_CONFIG_H
 # include "config.h"
 #endif
-#include "view_internal.h"
-#include "Zend/zend_smart_str.h"
-#include "ext/json/php_json.h"
+#include "view_json.h"
 
 /* A nested descriptor is [field name, exact class name, child fields].
  * Resolve each offset once per batch. No class autoload or PHP callback here. */
@@ -120,15 +118,13 @@ static bool project_row(zend_object *row, view_field *fields, uint32_t count, zv
                 return false;
             }
         }
-        smart_str_appendc(json, empty ? '{' : ',');
+        view_append_key(json, fields[i].encoded, empty);
         empty = false;
-        smart_str_append(json, fields[i].encoded);
-        smart_str_appendc(json, ':');
         if (f->children) {
             if (!project_row(Z_OBJ_P(value), f->children, f->child_count, NULL, json)) {
                 return false;
             }
-        } else if (php_json_encode(json, value, VIEW_JSON_FLAGS) != SUCCESS) {
+        } else if (!view_append_scalar(json, value)) {
             return false;
         }
     }

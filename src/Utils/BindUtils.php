@@ -40,6 +40,9 @@ class BindUtils
     /** @var array<string, list<string>> Only field names, evicted with their PHP mapping. */
     private array $nativeFields = [];
 
+    /** @var array<string, array{\ReflectionClass<object>, \ReflectionClass<object>}> */
+    private array $plainPairs = [];
+
     /** @var array<string, array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>>|null */
     private ?array $warmedCache = null;
 
@@ -105,6 +108,24 @@ class BindUtils
         if (isset($this->nativeFields[$cacheKey]) && \function_exists('chamger_orchestra_view_try_bind')
             && \chamger_orchestra_view_try_bind($target, $source, $this->nativeFields[$cacheKey])) {
             return;
+        }
+
+        if (isset($this->plainPairs[$cacheKey])) {
+            [$out, $in] = $this->plainPairs[$cacheKey];
+            if (!$out->isUninitializedLazyObject($target) && !$in->isUninitializedLazyObject($source)) {
+                foreach ($bindings as [$dst, $src]) {
+                    $name = $dst->name;
+                    if (isset($target->{$name})) {
+                        continue;
+                    }
+                    // Uninitialized fields retain the same exception and partial-write order.
+                    $value = $source->{$name} ?? $this->readSourceValue($source, $src, '');
+                    // Reflection preserves scalar coercion and asymmetric setter visibility.
+                    $dst->setValue($target, $value);
+                }
+
+                return;
+            }
         }
 
         foreach ($bindings as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName, $public]) {
@@ -293,7 +314,7 @@ class BindUtils
         if ([] !== $properties) {
             $targetReflection = new \ReflectionClass($target);
             $sourceReflection = new \ReflectionClass($source);
-            $native = \extension_loaded('chamger_orchestra_view') && \count($properties) <= 128
+            $native = \count($properties) <= 128
                 && !$source instanceof Proxy && !$target instanceof Proxy
                 && $sourceClass === $source::class && (\is_string($target) || $targetClass === $target::class);
             foreach ($properties as $name => [$targetProperty, $sourceProperty]) {
@@ -312,14 +333,18 @@ class BindUtils
                     && $targetProperty->name === $name && $sourceProperty->name === $name
                     && !$targetProperty->getHooks() && !$sourceProperty->getHooks();
             }
-            if ($native && \function_exists('chamger_orchestra_view_try_bind')) {
+            if ($native && \extension_loaded('chamger_orchestra_view') && \function_exists('chamger_orchestra_view_try_bind')) {
                 $this->nativeFields[$cacheKey] = \array_keys($properties);
+            } elseif ($native && $targetReflection->isUserDefined() && $sourceReflection->isUserDefined()
+                && !$targetReflection->hasMethod('__isset') && !$sourceReflection->hasMethod('__isset')
+                && !$targetReflection->hasMethod('__get') && !$sourceReflection->hasMethod('__get')) {
+                $this->plainPairs[$cacheKey] = [$targetReflection, $sourceReflection];
             }
         }
 
         if (\count($this->storage) >= self::MAX_CACHE_SIZE) {
             $oldest = \array_key_first($this->storage);
-            unset($this->storage[$oldest], $this->nativeFields[$oldest]);
+            unset($this->storage[$oldest], $this->nativeFields[$oldest], $this->plainPairs[$oldest]);
         }
 
         return $this->storage[$cacheKey] = $bindings;

@@ -2,9 +2,7 @@
 #ifdef HAVE_CONFIG_H
 # include "config.h"
 #endif
-#include "view_internal.h"
-#include "Zend/zend_smart_str.h"
-#include "ext/json/php_json.h"
+#include "view_json.h"
 
 typedef struct {
     uint32_t offset;
@@ -15,16 +13,24 @@ typedef struct {
 
 /* The bundle supplies the exact ordered intersection of the metadata and
  * the binding plan. Reject any shape requiring userland code or coercion. */
-PHP_FUNCTION(chamger_orchestra_view_try_map_json)
+static void map_json(INTERNAL_FUNCTION_PARAMETERS, bool fragment)
 {
     HashTable *rows, *names;
     zend_string *class_name;
-    ZEND_PARSE_PARAMETERS_START(3, 3)
+    bool open = true, close = true;
+    ZEND_PARSE_PARAMETERS_START(3, 5)
         Z_PARAM_ARRAY_HT(rows)
         Z_PARAM_STR(class_name)
         Z_PARAM_ARRAY_HT(names)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_BOOL(open)
+        Z_PARAM_BOOL(close)
     ZEND_PARSE_PARAMETERS_END();
 
+    if (ZEND_NUM_ARGS() != (fragment ? 5 : 3)) {
+        zend_wrong_parameters_count_error(fragment ? 5 : 3, fragment ? 5 : 3);
+        RETURN_THROWS();
+    }
     if (!zend_hash_num_elements(rows) || !zend_hash_num_elements(names)
         || zend_hash_num_elements(names) > CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS) {
         RETURN_NULL();
@@ -75,7 +81,11 @@ PHP_FUNCTION(chamger_orchestra_view_try_map_json)
             Z_TYPE_P(initial) <= IS_NULL ? NULL : initial, key};
     } ZEND_HASH_FOREACH_END();
 
-    smart_str_appends(&buf, "{\"data\":[");
+    if (open) {
+        smart_str_appends(&buf, "{\"data\":[");
+    } else {
+        smart_str_appendc(&buf, ',');
+    }
     bool first = true;
     zval *row;
     ZEND_HASH_FOREACH_VAL(rows, row) {
@@ -97,18 +107,10 @@ PHP_FUNCTION(chamger_orchestra_view_try_map_json)
             if (Z_TYPE_P(v) == IS_NULL) {
                 continue;
             }
-            smart_str_appendc(&buf, empty ? '{' : ',');
+            view_append_key(&buf, f->key, empty);
             empty = false;
-            smart_str_append(&buf, f->key);
-            smart_str_appendc(&buf, ':');
-            switch (Z_TYPE_P(v)) {
-                case IS_LONG: smart_str_append_long(&buf, Z_LVAL_P(v)); break;
-                case IS_TRUE: smart_str_appends(&buf, "true"); break;
-                case IS_FALSE: smart_str_appends(&buf, "false"); break;
-                default:
-                    if (php_json_encode(&buf, v, VIEW_JSON_FLAGS) != SUCCESS) {
-                        goto decline;
-                    }
+            if (!view_append_scalar(&buf, v)) {
+                goto decline;
             }
         }
         if (empty) {
@@ -120,7 +122,9 @@ PHP_FUNCTION(chamger_orchestra_view_try_map_json)
     if (JSON_G(error_details).code != PHP_JSON_ERROR_NONE) {
         goto decline;
     }
-    smart_str_appends(&buf, "]}");
+    if (close) {
+        smart_str_appends(&buf, "]}");
+    }
     smart_str_0(&buf);
     for (uint32_t i = 0; i < count; ++i) {
         zend_string_release(fields[i].key);
@@ -134,4 +138,14 @@ decline:
         zend_string_release(fields[i].key);
     }
     RETURN_NULL();
+}
+
+PHP_FUNCTION(chamger_orchestra_view_try_map_json)
+{
+    map_json(INTERNAL_FUNCTION_PARAM_PASSTHRU, false);
+}
+
+PHP_FUNCTION(chamger_orchestra_view_try_map_chunk)
+{
+    map_json(INTERNAL_FUNCTION_PARAM_PASSTHRU, true);
 }

@@ -127,6 +127,18 @@ final class ProjectedCollectionTest extends TestCase
         $chunks->next();
     }
 
+    public function testNativeChunkMatchesFallbackAcrossBatchBoundaries(): void
+    {
+        $stream = new JsonCollectionStream($this->serializer, $this->projection);
+        $rows = [new Source674(1, null), new Source674(2, '<héllo>'), new Source674(3, "a\0b")];
+        $expected = $this->serializer->serialize(new DataView(new IterableView($rows, Item674::class)), 'json', ['json_encode_options' => 15]);
+        foreach ([1, 2, 3, 4] as $batch) {
+            self::assertSame($expected, \implode('', \iterator_to_array($stream->chunks($rows, Item674::class, $batch))));
+        }
+        self::assertSame(\function_exists('chamger_orchestra_view_try_map_chunk') ? $expected : null, $this->projection->tryChunk($rows, Item674::class, true, true));
+        self::assertNull($this->projection->tryChunk([new CustomSource674()], Item674::class, true, false));
+    }
+
     public function testInvalidBatchSizeIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);
