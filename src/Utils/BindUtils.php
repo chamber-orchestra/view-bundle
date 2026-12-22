@@ -106,27 +106,32 @@ class BindUtils
             return false;
         }
 
-        $sourceTypes = $sourceType instanceof \ReflectionUnionType ? $sourceType->getTypes() : [$sourceType];
-
         if ($targetType->isBuiltin()) {
-            // pass all built in values, in case if one of the source values is built in either
-            foreach ($sourceTypes as $st) {
-                if ($st instanceof \ReflectionNamedType && $st->isBuiltin()) {
-                    return true;
+            if ($sourceType instanceof \ReflectionUnionType) {
+                foreach ($sourceType->getTypes() as $type) {
+                    if ($type instanceof \ReflectionNamedType && $type->isBuiltin()) {
+                        return true;
+                    }
                 }
             }
 
-            return false;
+            return $sourceType instanceof \ReflectionNamedType && $sourceType->isBuiltin();
         }
 
         if (self::isAutoConfigurableType($targetType)) {
             return true;
         }
 
-        foreach ($sourceTypes as $st) {
-            // all custom objects are valid only if the types are valid
-            if ($st instanceof \ReflectionNamedType && \is_a($targetType->getName(), $st->getName(), true)) {
-                return true;
+        $name = $targetType->getName();
+        if ($sourceType instanceof \ReflectionNamedType) {
+            return \is_a($name, $sourceType->getName(), true);
+        }
+
+        if ($sourceType instanceof \ReflectionUnionType) {
+            foreach ($sourceType->getTypes() as $type) {
+                if ($type instanceof \ReflectionNamedType && \is_a($name, $type->getName(), true)) {
+                    return true;
+                }
             }
         }
 
@@ -141,7 +146,13 @@ class BindUtils
 
     public static function isAutoConfigurableType(\ReflectionNamedType $type): bool
     {
-        return \array_any([BindView::class, IterableView::class], static fn ($class) => \is_a($type->getName(), $class, true));
+        if ($type->isBuiltin()) {
+            return false;
+        }
+
+        $name = $type->getName();
+
+        return \is_a($name, BindView::class, true) || \is_a($name, IterableView::class, true);
     }
 
     private function writeTargetValue(object $target, \ReflectionProperty $property, mixed $value): void

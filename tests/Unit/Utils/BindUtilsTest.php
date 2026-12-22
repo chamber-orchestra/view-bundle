@@ -29,6 +29,48 @@ final class BindUtilsTest extends TestCase
         BindView::setBindUtils(null);
     }
 
+    public function testCompatibilityOfNamedUnionAndIntersectionSources(): void
+    {
+        $fixture = new class {
+            public int $value;
+            public int|\DateTimeImmutable $mixed;
+            public \Iterator&\Countable $intersection;
+            public (\Iterator&\Countable)|\DateTimeInterface $objects;
+            public \DateTimeImmutable $date;
+            public IterableView $list;
+        };
+        $type = static fn (string $name) => new \ReflectionProperty($fixture, $name)->getType();
+
+        self::assertTrue(BindUtils::isReflectionTypeValidForInitialization($type('value'), $type('mixed')));
+        self::assertFalse(BindUtils::isReflectionTypeValidForInitialization($type('value'), $type('objects')));
+        self::assertTrue(BindUtils::isReflectionTypeValidForInitialization($type('date'), $type('objects')));
+        self::assertFalse(BindUtils::isReflectionTypeValidForInitialization($type('date'), $type('intersection')));
+        self::assertTrue(BindUtils::isReflectionTypeValidForInitialization($type('list'), $type('intersection')));
+        self::assertFalse(BindUtils::isReflectionTypeValidForInitialization($type('mixed'), $type('value')));
+    }
+
+    public function testBuiltinAutoConfigurationSkipsAutoloaders(): void
+    {
+        $fixture = new class {
+            public int $count;
+        };
+        $type = new \ReflectionProperty($fixture, 'count')->getType();
+        $requests = [];
+        $spy = static function (string $name) use (&$requests): void {
+            if ('int' === $name) {
+                $requests[] = $name;
+            }
+        };
+        \spl_autoload_register($spy, true, true);
+        try {
+            self::assertFalse(BindUtils::isAutoConfigurableType($type));
+        } finally {
+            \spl_autoload_unregister($spy);
+        }
+
+        self::assertSame([], $requests);
+    }
+
     public function testRepeatedBindingReadsFreshValuesWithoutReflectingTheirTypeAgain(): void
     {
         $source = new class {
