@@ -29,6 +29,40 @@ final class BindUtilsTest extends TestCase
         BindView::setBindUtils(null);
     }
 
+    public function testRepeatedBindingReadsFreshValuesWithoutReflectingTheirTypeAgain(): void
+    {
+        $source = new class {
+            public string $name = 'first';
+        };
+        $target = new class {
+            public ?string $name = null;
+        };
+        $property = new class($target, 'name') extends \ReflectionProperty {
+            public int $reads = 0;
+
+            public function getType(): ?\ReflectionType
+            {
+                ++$this->reads;
+
+                return parent::getType();
+            }
+        };
+        $binder = new BindUtils();
+        $reflection = new \ReflectionProperty($binder, 'reflectionService')->getValue($binder);
+        new \ReflectionProperty($reflection, 'storage')->setValue($reflection, [$target::class => ['name' => $property]]);
+
+        $binder->sync($target, $source);
+        self::assertSame('first', $target->name);
+        $reads = $property->reads;
+        self::assertGreaterThan(0, $reads);
+
+        $target->name = null;
+        $source->name = 'second';
+        $binder->sync($target, $source);
+        self::assertSame('second', $target->name);
+        self::assertSame($reads, $property->reads);
+    }
+
     public function testBuiltinTypesNeverReachTheClassAutoloader(): void
     {
         $source = new class {

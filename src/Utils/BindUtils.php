@@ -34,7 +34,7 @@ class BindUtils
     private string $version;
     private ?string $warmCachePath;
 
-    /** @var array<string, list<array{\ReflectionProperty, \ReflectionProperty, string, string}>> */
+    /** @var array<string, list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string}>> */
     private array $storage = [];
 
     /** @var array<string, array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>>|null */
@@ -73,13 +73,24 @@ class BindUtils
             $source->__load();
         }
 
-        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter]) {
-            // Skip properties that already have non-null values
-            if ($this->hasNonNullValue($target, $targetProperty, $targetGetter)) {
+        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName]) {
+            // As in PropertyAccessor, a getter takes precedence over the public property.
+            $populated = '' !== $targetGetter
+                ? null !== $target->{$targetGetter}()
+                : $targetProperty->isPublic() && $targetProperty->isInitialized($target) && null !== $targetProperty->getValue($target);
+            if ($populated) {
                 continue;
             }
 
-            $this->writeTargetValue($target, $targetProperty, $this->getValue($targetProperty, $sourceProperty, $source, $sourceGetter));
+            $value = $this->readSourceValue($source, $sourceProperty, $sourceGetter);
+            // Delay autoloading until a non-null value actually needs conversion.
+            if (null !== $value && null !== $typeName && \is_a($typeName, ViewInterface::class, true)) {
+                $value = $this->isTypedIterableView($targetProperty) && \is_iterable($value)
+                    ? $this->buildIterableView($targetProperty, $value)
+                    : new $typeName($value);
+            }
+
+            $this->writeTargetValue($target, $targetProperty, $value);
         }
     }
 
@@ -126,47 +137,6 @@ class BindUtils
     public static function isAutoConfigurableType(\ReflectionNamedType $type): bool
     {
         return \array_any([BindView::class, IterableView::class], static fn ($class) => \is_a($type->getName(), $class, true));
-    }
-
-    private function getValue(\ReflectionProperty $targetProperty, \ReflectionProperty $sourceProperty, object $source, string $sourceGetter): mixed
-    {
-        if (null === $value = $this->readSourceValue($source, $sourceProperty, $sourceGetter)) {
-            return null;
-        }
-
-        $type = $targetProperty->getType();
-
-        if (null !== $type && self::isView($type)) {
-            if (!$type instanceof \ReflectionNamedType) {
-                throw new \LogicException(\sprintf('Property %s::$%s has view type but is not a named type. Union/intersection types with ViewInterface are not supported.', $targetProperty->getDeclaringClass()->getName(), $targetProperty->getName()));
-            }
-
-            if ($this->isTypedIterableView($targetProperty) && \is_iterable($value)) {
-                return $this->buildIterableView($targetProperty, $value);
-            }
-
-            return new ($type->getName())($value);
-        }
-
-        return $value;
-    }
-
-    /**
-     * Whether the property already holds a non-null, publicly readable value.
-     *
-     * Getters take priority over direct property access, mirroring PropertyAccessor semantics.
-     */
-    private function hasNonNullValue(object $target, \ReflectionProperty $property, string $getter): bool
-    {
-        if ('' !== $getter) {
-            return null !== $target->{$getter}();
-        }
-
-        if ($property->isPublic()) {
-            return $property->isInitialized($target) && null !== $property->getValue($target);
-        }
-
-        return false;
     }
 
     private function writeTargetValue(object $target, \ReflectionProperty $property, mixed $value): void
@@ -254,7 +224,7 @@ class BindUtils
     }
 
     /**
-     * @return list<array{\ReflectionProperty, \ReflectionProperty, string, string}>
+     * @return list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string}>
      *
      * @throws \ReflectionException
      */
@@ -276,10 +246,12 @@ class BindUtils
             $targetReflection = new \ReflectionClass($target);
             $sourceReflection = new \ReflectionClass($source);
             foreach ($properties as $name => [$targetProperty, $sourceProperty]) {
+                $type = $targetProperty->getType();
                 $bindings[] = [
                     $targetProperty, $sourceProperty,
                     self::resolveGetter($targetReflection, $name),
                     self::resolveGetter($sourceReflection, $name),
+                    $type instanceof \ReflectionNamedType && !$type->isBuiltin() ? $type->getName() : null,
                 ];
             }
         }
