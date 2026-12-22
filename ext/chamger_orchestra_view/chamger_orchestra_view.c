@@ -1,6 +1,6 @@
 /*
  * Optional Chamber Orchestra ViewBundle accelerator. Distributed under the
- * same MIT license as the bundle. No request-specific state is retained.
+ * same MIT license as the bundle. Mapping plans expire at PHP request shutdown.
  */
 #ifdef HAVE_CONFIG_H
 # include "config.h"
@@ -115,13 +115,36 @@ static const zend_function_entry chamger_orchestra_view_functions[] = {
     PHP_FE_END
 };
 
+ZEND_DECLARE_MODULE_GLOBALS(chamger_orchestra_view)
+
+static PHP_RINIT_FUNCTION(chamger_orchestra_view)
+{
+#if defined(ZTS) && defined(COMPILE_DL_CHAMGER_ORCHESTRA_VIEW)
+    ZEND_TSRMLS_CACHE_UPDATE();
+#endif
+    memset(VIEW_G(plans), 0, sizeof(VIEW_G(plans)));
+    VIEW_G(next) = 0;
+    return SUCCESS;
+}
+
+static PHP_RSHUTDOWN_FUNCTION(chamger_orchestra_view)
+{
+    view_release_plans();
+    return SUCCESS;
+}
+
 zend_module_entry chamger_orchestra_view_module_entry = {
     STANDARD_MODULE_HEADER,
     "chamger_orchestra_view",
     chamger_orchestra_view_functions,
-    NULL, NULL, NULL, NULL, NULL,
-    "0.4.0alpha1",
-    STANDARD_MODULE_PROPERTIES
+    NULL, NULL,
+    PHP_RINIT(chamger_orchestra_view),
+    PHP_RSHUTDOWN(chamger_orchestra_view),
+    NULL,
+    "0.4.0alpha2",
+    PHP_MODULE_GLOBALS(chamger_orchestra_view),
+    NULL, NULL, NULL,
+    STANDARD_MODULE_PROPERTIES_EX
 };
 
 #ifdef COMPILE_DL_CHAMGER_ORCHESTRA_VIEW

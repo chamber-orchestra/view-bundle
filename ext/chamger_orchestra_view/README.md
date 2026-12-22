@@ -1,4 +1,4 @@
-# chamger_orchestra_view 0.4.0alpha1
+# chamger_orchestra_view 0.4.0alpha2
 
 An optional, experimental PHP 8.6 extension for ViewBundle. Normal Composer installs
 use the PHP implementation. Loading the extension opts a process into native
@@ -17,8 +17,19 @@ metadata and are internal to the integration.
 This checkout adds native stream fragments. The published 0.3.0 module remains
 compatible and uses the PHP framing path. For the development build, compile
 these sources locally. Standard JSON escaping and float conversion remain in
-ext/json. Simple ASCII strings up to 64 bytes and integers and booleans can
-be written directly to the buffer. The extension does not require FFI.
+ext/json. Plain printable ASCII strings up to 64 bytes, integers and booleans
+can be written directly to the buffer. AArch64 builds with NEON check up to
+256 bytes in complete 16-byte blocks with an overlapping tail. Define
+VIEW_NO_NEON at compile time to exercise the portable path. No FFI is required.
+
+Direct mapping and streaming share a four-entry FIFO cache per PHP request.
+Each entry holds metadata for at most 128 fields with up to 4096 bytes of
+encoded keys. Class identity, field order, actual value types and object
+eligibility are checked on every call. An unsupported value still declines
+the entire operation. The cache holds no source instances or response data.
+Entries are released at PHP request shutdown. A long-running worker can serve
+multiple HTTP requests during that lifetime. No pointer crosses the PHP
+request boundary. A one-off mapping pays the initial preparation cost.
 
 ## Build and test
 

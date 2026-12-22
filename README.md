@@ -22,7 +22,9 @@ This bypasses custom serializer logic on eligible HTTP responses. Only opt in
 when all declared public fields are safe to expose. Standard Composer installs
 continue to use PHP without the extension.
 
-The local development extension additionally emits complete stream fragments.
+The local development extension emits complete stream fragments and reuses
+up to four checked mappings within a PHP request. On AArch64 it also uses
+NEON to check printable ASCII before writing unescaped strings.
 The bundle detects that capability at runtime and also works with the published
 0.3.0 module. Neither path requires enabling FFI.
 

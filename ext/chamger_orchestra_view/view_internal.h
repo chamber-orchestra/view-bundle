@@ -9,6 +9,17 @@
 
 #define CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS 128
 
+/* Only request-owned class metadata and escaped field names, never rows. */
+#define VIEW_PLAN_SLOTS 4
+ZEND_BEGIN_MODULE_GLOBALS(chamger_orchestra_view)
+    struct view_plan *plans[VIEW_PLAN_SLOTS];
+    uint32_t next;
+ZEND_END_MODULE_GLOBALS(chamger_orchestra_view)
+ZEND_EXTERN_MODULE_GLOBALS(chamger_orchestra_view)
+#define VIEW_G(v) ZEND_MODULE_GLOBALS_ACCESSOR(chamger_orchestra_view, v)
+
+void view_release_plans(void);
+
 static inline bool plain_object(zend_object *obj)
 {
     return obj->ce->type == ZEND_USER_CLASS

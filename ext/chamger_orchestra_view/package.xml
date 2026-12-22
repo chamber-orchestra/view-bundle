@@ -16,15 +16,15 @@
     </lead>
     <date>2026-12-22</date>
     <version>
-        <release>0.4.0alpha1</release>
-        <api>0.4.0alpha1</api>
+        <release>0.4.0alpha2</release>
+        <api>0.4.0alpha2</api>
     </version>
     <stability>
         <release>alpha</release>
         <api>alpha</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Emit complete stream fragments and optimize scalar JSON output.</notes>
+    <notes>Reuse up to four checked mapping plans per PHP request and accelerate printable ASCII on AArch64.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
@@ -48,6 +48,9 @@
                 <file name="007-nested.phpt" role="test" />
                 <file name="008-stream.phpt" role="test" />
                 <file name="009-json-bytes.phpt" role="test" />
+                <file name="010-plans.phpt" role="test" />
+                <file name="011-json-boundaries.phpt" role="test" />
+                <file name="012-plan-limits.phpt" role="test" />
             </dir>
         </dir>
     </contents>
