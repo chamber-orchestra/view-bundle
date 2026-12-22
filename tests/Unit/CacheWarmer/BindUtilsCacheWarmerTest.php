@@ -66,6 +66,22 @@ final class BindUtilsCacheWarmerTest extends TestCase
         self::assertCount($limit, $storage->getValue($binder));
     }
 
+    public function testWarmBindingRecoversInheritedPrivateFieldsFromTheirDeclaringClass(): void
+    {
+        $source = new class extends PrivateSource {
+            public int $other = 8;
+        };
+        $target = new class {
+            public ?int $number = null;
+            public ?int $other = null;
+        };
+        new BindUtilsCacheWarmer([$target::class, $source::class], '', 'private')->warmUp($this->cacheDir);
+
+        new BindUtils('private', false, $this->cacheDir)->sync($target, $source);
+        self::assertSame(27, $target->number);
+        self::assertSame(8, $target->other);
+    }
+
     public function testWarmupPreservesLiteralClassKeysAndDeclaringClasses(): void
     {
         $view = new class extends CacheWarmerSourceEntity {
@@ -283,4 +299,9 @@ class CacheWarmerUnannotatedView extends BindView
     {
         parent::__construct($object);
     }
+}
+
+class PrivateSource
+{
+    private int $number = 27;
 }

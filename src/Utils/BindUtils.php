@@ -333,12 +333,9 @@ class BindUtils
         foreach ($cached as $propertyName => $data) {
             [$targetData, $sourceData] = $data;
 
-            $targetReflection = new \ReflectionClass($targetData['class']);
-            $sourceReflection = new \ReflectionClass($sourceData['class']);
-
             $result[$propertyName] = [
-                $targetReflection->getProperty($targetData['name']),
-                $sourceReflection->getProperty($sourceData['name']),
+                new \ReflectionProperty($targetData['class'], $targetData['name']),
+                new \ReflectionProperty($sourceData['class'], $sourceData['name']),
             ];
         }
 
