@@ -24,13 +24,13 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
 {
     use NormalizerAwareTrait;
 
-    private readonly ViewResponseCache $viewResponseCache;
+    private readonly ?ViewResponseCache $viewResponseCache;
 
     public function __construct(
         private readonly ViewMetadataFactory $metadataFactory,
         ?ViewResponseCache $viewResponseCache = null,
     ) {
-        $this->viewResponseCache = $viewResponseCache ?? new ViewResponseCache();
+        $this->viewResponseCache = $viewResponseCache?->isEnabled() ? $viewResponseCache : null;
     }
 
     /**
@@ -45,6 +45,10 @@ class ViewNormalizer implements NormalizerInterface, NormalizerAwareInterface
         // Cached-view descriptors are not payloads: serve their normalized data from the
         // cache and only build + normalize the actual view when the entry misses
         if ($data instanceof CachedViewInterface) {
+            if (null === $this->viewResponseCache) {
+                return $this->normalizer->normalize($data->createView(), $format, $context);
+            }
+
             /** @var array<string, mixed>|string|int|float|bool|\ArrayObject<string, mixed>|null $payload */
             $payload = $this->viewResponseCache->getNormalized(
                 $data->getCacheSignature(),

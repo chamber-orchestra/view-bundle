@@ -57,6 +57,11 @@ final readonly class ViewResponseCache
         $this->failureReporter = null === $logger ? null : new CacheWriteFailureReporter($logger);
     }
 
+    public function isEnabled(): bool
+    {
+        return null !== $this->pool;
+    }
+
     /**
      * Returns the cached JSON for the signature, producing and storing it on a miss.
      *

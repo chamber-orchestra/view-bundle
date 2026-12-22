@@ -13,6 +13,7 @@ namespace Tests\Unit\Serializer\Normalizer;
 
 use ChamberOrchestra\ViewBundle\Serializer\Metadata\ViewMetadataFactory;
 use ChamberOrchestra\ViewBundle\Serializer\Normalizer\ViewNormalizer;
+use ChamberOrchestra\ViewBundle\View\CachedViewInterface;
 use ChamberOrchestra\ViewBundle\View\View;
 use ChamberOrchestra\ViewBundle\View\ViewInterface;
 use PHPUnit\Framework\TestCase;
@@ -20,6 +21,24 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 final class ViewNormalizerTest extends TestCase
 {
+    public function testDescriptorWithoutPoolSkipsKeyAndTtlAndPreservesContext(): void
+    {
+        $view = new class extends View {
+        };
+        $descriptor = $this->createMock(CachedViewInterface::class);
+        $descriptor->expects(self::never())->method('getCacheSignature');
+        $descriptor->expects(self::never())->method('getTtl');
+        $descriptor->expects(self::once())->method('createView')->willReturn($view);
+
+        $inner = $this->createMock(NormalizerInterface::class);
+        $inner->expects(self::once())->method('normalize')
+            ->with($view, 'json', ['groups' => ['public']])->willReturn(['id' => 1]);
+
+        $normalizer = new ViewNormalizer(new ViewMetadataFactory());
+        $normalizer->setNormalizer($inner);
+        self::assertSame(['id' => 1], $normalizer->normalize($descriptor, 'json', ['groups' => ['public']]));
+    }
+
     public function testSupportsOnlyViews(): void
     {
         $normalizer = new ViewNormalizer(new ViewMetadataFactory());
