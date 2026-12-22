@@ -66,6 +66,23 @@ final class BindUtilsCacheWarmerTest extends TestCase
         self::assertCount($limit, $storage->getValue($binder));
     }
 
+    public function testWarmupPreservesLiteralClassKeysAndDeclaringClasses(): void
+    {
+        $view = new class extends CacheWarmerSourceEntity {
+            public int $count = 0;
+        };
+        $class = $view::class;
+        $classes = [$class, $class];
+        $files = new BindUtilsCacheWarmer($classes, '', 'test-build')->warmUp($this->cacheDir);
+        $cached = require $files[0];
+
+        self::assertSame([$class.'@'.$class], \array_keys($cached));
+        self::assertSame([
+            'count' => \array_fill(0, 2, ['class' => $class, 'name' => 'count']),
+            'name' => \array_fill(0, 2, ['class' => CacheWarmerSourceEntity::class, 'name' => 'name']),
+        ], $cached[$class.'@'.$class]);
+    }
+
     public function testIsOptional(): void
     {
         $warmer = new BindUtilsCacheWarmer([], '', 'test-build');

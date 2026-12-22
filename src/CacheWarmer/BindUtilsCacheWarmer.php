@@ -15,7 +15,6 @@ use ChamberOrchestra\ViewBundle\Attribute\BindsFrom;
 use ChamberOrchestra\ViewBundle\PropertyAccessor\ReflectionService;
 use ChamberOrchestra\ViewBundle\Utils\BindUtils;
 use Symfony\Component\HttpKernel\CacheWarmer\CacheWarmerInterface;
-use Symfony\Component\VarExporter\VarExporter;
 
 final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
 {
@@ -52,7 +51,7 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
                 $cacheKey = $targetClass.'@'.$sourceClass;
 
                 try {
-                    $mappings[$cacheKey] = $this->computeIntersection(
+                    $mappings[$cacheKey] = \var_export($cacheKey, true).' => '.$this->exportIntersection(
                         $reflectionService,
                         $targetClass,
                         $sourceClass
@@ -67,7 +66,7 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
         // Generate optimized PHP file in the share directory, versioned by build ID
         $outputDir = '' !== $this->shareDir ? $this->shareDir : $cacheDir;
         $filename = '' !== $this->buildId ? "bind_utils_mappings_{$this->buildId}.php" : 'bind_utils_mappings.php';
-        $code = "<?php\n\nreturn ".VarExporter::export($mappings).";\n";
+        $code = "<?php\n\nreturn [\n".\implode(",\n", $mappings)."\n];\n";
         $path = $outputDir.'/'.$filename;
 
         if (!\is_dir($outputDir)) {
@@ -108,18 +107,17 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
     }
 
     /**
-     * Simplified version of BindUtils::getIntersectedProperties() for cache warming.
+     * Export each pair as soon as it is computed. Only the PHP literals need
+     * to survive the full warmup. Temporary mapping arrays can be released immediately.
      *
      * @param class-string $targetClassName
      * @param class-string $sourceClassName
-     *
-     * @return array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>
      */
-    private function computeIntersection(
+    private function exportIntersection(
         ReflectionService $reflectionService,
         string $targetClassName,
         string $sourceClassName,
-    ): array {
+    ): string {
         $targetProperties = $reflectionService->getReflectionProperties($targetClassName);
         $sourceProperties = $reflectionService->getReflectionProperties($sourceClassName);
 
@@ -140,17 +138,13 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
                 continue;
             }
 
-            // Store serialized reflection data
-            /** @var class-string $targetClass */
-            $targetClass = $targetProperty->getDeclaringClass()->getName();
-            /** @var class-string $sourceClass */
-            $sourceClass = $sourceProperty->getDeclaringClass()->getName();
-            $intersection[$propertyName] = [
-                ['class' => $targetClass, 'name' => $propertyName],
-                ['class' => $sourceClass, 'name' => $propertyName],
-            ];
+            // Export every dynamic string as a PHP literal, including anonymous class names.
+            $name = \var_export($propertyName, true);
+            $target = \var_export($targetProperty->getDeclaringClass()->getName(), true);
+            $source = \var_export($sourceProperty->getDeclaringClass()->getName(), true);
+            $intersection[] = "{$name}=>[['class'=>{$target},'name'=>{$name}],['class'=>{$source},'name'=>{$name}]]";
         }
 
-        return $intersection;
+        return '['.\implode(',', $intersection).']';
     }
 }
