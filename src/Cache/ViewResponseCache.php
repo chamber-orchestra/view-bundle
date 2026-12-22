@@ -94,10 +94,8 @@ final readonly class ViewResponseCache
             return $produce();
         }
 
-        $supported = true;
-        $canonical = self::canonicalize($context, $supported);
-
-        if (!$supported) {
+        $canonical = [] === $context ? [] : self::canonicalize($context);
+        if (null === $canonical) {
             return $produce();
         }
 
@@ -155,27 +153,46 @@ final readonly class ViewResponseCache
     }
 
     /**
-     * Sorts array keys recursively so the key does not depend on context order, and flags
-     * values that cannot be keyed safely.
+     * Build a sorted copy without writing through references in the serializer context.
+     * Unsupported values and recursive arrays bypass caching immediately.
+     *
+     * @param array<array-key, mixed> $context
+     * @param array<string, true>     $parents
+     *
+     * @return array<array-key, mixed>|null
      */
-    private static function canonicalize(mixed $value, bool &$supported): mixed
+    private static function canonicalize(array $context, array $parents = []): ?array
     {
-        if (null === $value || \is_scalar($value)) {
-            return $value;
+        $sorted = [];
+        foreach ($context as $key => $value) {
+            if (null === $value || \is_scalar($value)) {
+                $sorted[$key] = $value;
+                continue;
+            }
+            if (!\is_array($value)) {
+                return null;
+            }
+
+            $path = $parents;
+            if (null !== $reference = \ReflectionReference::fromArrayElement($context, $key)) {
+                $id = $reference->getId();
+                if (isset($path[$id])) {
+                    return null;
+                }
+                $path[$id] = true;
+            }
+            if (null === $nested = self::canonicalize($value, $path)) {
+                return null;
+            }
+
+            $sorted[$key] = $nested;
         }
 
-        if (!\is_array($value)) {
-            $supported = false;
-
-            return null;
+        // Preserve the existing SORT_STRING key format: "10" sorts before "2".
+        if (\count($sorted) > 1 && (\count($sorted) > 10 || !\array_is_list($sorted))) {
+            \ksort($sorted, \SORT_STRING);
         }
 
-        \ksort($value, \SORT_STRING);
-
-        foreach ($value as $k => $v) {
-            $value[$k] = self::canonicalize($v, $supported);
-        }
-
-        return $value;
+        return $sorted;
     }
 }

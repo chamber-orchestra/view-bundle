@@ -153,6 +153,44 @@ final class ViewResponseCacheTest extends TestCase
         self::assertSame(2, $produced);
     }
 
+    public function testUnsupportedContextPreservesReferencesAndNeverProducesACacheEntry(): void
+    {
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $callback = static fn (): string => 'custom';
+        $original = $callback;
+        $context = ['callbacks' => ['title' => &$callback]];
+
+        self::assertSame('one', $cache->getNormalized('sig', null, static fn (): string => 'one', 'json', $context));
+        self::assertSame($original, $callback);
+        self::assertSame('two', $cache->getNormalized('sig', null, static fn (): string => 'two', 'json', $context));
+        self::assertSame('three', $cache->getNormalized('sig', null, static fn (): string => 'three', 'json', $context));
+    }
+
+    public function testRecursiveContextBypassesTheCacheButSharedListsRemainCacheable(): void
+    {
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $context = [];
+        $context['self'] = &$context;
+        self::assertSame(1, $cache->getNormalized('sig', null, static fn (): int => 1, 'json', $context));
+        self::assertSame(2, $cache->getNormalized('sig', null, static fn (): int => 2, 'json', $context));
+
+        $groups = ['public'];
+        $shared = ['a' => &$groups, 'b' => &$groups];
+        self::assertSame(3, $cache->getNormalized('sig', null, static fn (): int => 3, 'json', $shared));
+        self::assertSame(3, $cache->getNormalized('sig', null, static fn (): int => 4, 'json', $shared));
+    }
+
+    public function testListsWithDoubleDigitKeysMatchEquivalentReorderedContexts(): void
+    {
+        $cache = new ViewResponseCache(new ArrayAdapter());
+        $groups = \range(0, 12);
+        $reordered = \array_reverse($groups, true);
+
+        self::assertSame(1, $cache->getNormalized('sig', null, static fn (): int => 1, 'json', ['groups' => $groups]));
+        self::assertSame(1, $cache->getNormalized('sig', null, static fn (): int => 2, 'json', ['groups' => $reordered]));
+        self::assertSame(3, $cache->getNormalized('sig', null, static fn (): int => 3, 'json', ['groups' => \array_reverse($groups)]));
+    }
+
     public function testNormalizedHitDoesNotProduceAgain(): void
     {
         $cache = new ViewResponseCache(new ArrayAdapter());
