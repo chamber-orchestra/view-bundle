@@ -40,6 +40,9 @@ class BindUtils
     /** @var array<string, array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>>|null */
     private ?array $warmedCache = null;
 
+    /** @var \WeakMap<\ReflectionProperty, \Closure|false> */
+    private \WeakMap $iterableMappers;
+
     private ReflectionService $reflectionService;
     private ?ReflectionPropertyAccessor $accessor = null;
 
@@ -53,6 +56,7 @@ class BindUtils
         $this->cacheNamespace = 'view_bind';
         $this->warmCachePath = $shareDir ? $shareDir."/bind_utils_mappings_{$buildId}.php" : null;
         $this->reflectionService = new ReflectionService();
+        $this->iterableMappers = new \WeakMap();
     }
 
     /**
@@ -85,9 +89,10 @@ class BindUtils
             $value = $this->readSourceValue($source, $sourceProperty, $sourceGetter);
             // Delay autoloading until a non-null value actually needs conversion.
             if (null !== $value && null !== $typeName && \is_a($typeName, ViewInterface::class, true)) {
-                $value = $this->isTypedIterableView($targetProperty) && \is_iterable($value)
-                    ? $this->buildIterableView($targetProperty, $value)
-                    : new $typeName($value);
+                $mapper = \is_iterable($value) && \is_a($typeName, IterableView::class, true)
+                    ? $this->iterableMappers[$targetProperty] ??= self::createIterableMapper($targetProperty)
+                    : false;
+                $value = false === $mapper ? new $typeName($value) : new IterableView($value, $mapper);
             }
 
             $this->writeTargetValue($target, $targetProperty, $value);
@@ -190,37 +195,28 @@ class BindUtils
         return '';
     }
 
-    private function isTypedIterableView(\ReflectionProperty $property): bool
+    /**
+     * Resolve lazily so a null source value or a skipped property never loads the item class.
+     * Only the class name is captured. The property key can expire with its binding map.
+     */
+    private static function createIterableMapper(\ReflectionProperty $property): \Closure|false
     {
-        $type = $property->getType();
-
-        if (!$type instanceof \ReflectionNamedType) {
+        $attribute = $property->getAttributes(Type::class)[0] ?? null;
+        if (null === $attribute) {
             return false;
         }
 
-        return \is_a($type->getName(), IterableView::class, true) && \count($property->getAttributes(Type::class)) > 0;
-    }
-
-    /**
-     * @param iterable<mixed> $value
-     */
-    private function buildIterableView(\ReflectionProperty $property, iterable $value): IterableView
-    {
-        /** @var \ReflectionAttribute<Type> $attr */
-        $attr = \current($property->getAttributes(Type::class));
-        /** @var Type $type */
-        $type = $attr->newInstance();
-
+        $type = $attribute->newInstance();
         if ($type->cached) {
             /** @var class-string<SourceCacheSignatureInterface> $viewClass */
             $viewClass = $type->class;
 
-            // Each element becomes a cheap CachedView descriptor: the element view is only
-            // built and normalized when its per-item cache entry misses
-            return new IterableView($value, static fn (object $v) => new CachedView($v, $viewClass));
+            return static fn (object $v) => new CachedView($v, $viewClass);
         }
 
-        return new IterableView($value, static fn (object|array $v) => new ($type->class)($v));
+        $viewClass = $type->class;
+
+        return static fn (object|array $v) => new $viewClass($v);
     }
 
     /**

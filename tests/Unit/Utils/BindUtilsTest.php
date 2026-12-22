@@ -63,6 +63,41 @@ final class BindUtilsTest extends TestCase
         self::assertSame($reads, $property->reads);
     }
 
+    public function testIterableMapperReadsTypeAttributeOnceWithoutRetainingEntries(): void
+    {
+        $source = new class {
+            public array $items = [];
+        };
+        $target = new class {
+            #[Type(ChildView::class)]
+            public ?IterableView $items = null;
+        };
+        $property = new class($target, 'items') extends \ReflectionProperty {
+            public int $reads = 0;
+
+            public function getAttributes(?string $name = null, int $flags = 0): array
+            {
+                ++$this->reads;
+
+                return parent::getAttributes($name, $flags);
+            }
+        };
+        $binder = new BindUtils();
+        $reflection = new \ReflectionProperty($binder, 'reflectionService')->getValue($binder);
+        new \ReflectionProperty($reflection, 'storage')->setValue($reflection, [$target::class => ['items' => $property]]);
+
+        $source->items = [new \stdClass()];
+        $reference = \WeakReference::create($source->items[0]);
+        $binder->sync($target, $source);
+        self::assertSame($source->items[0], $target->items->entries[0]->source);
+        $target->items = null;
+        $source->items = [new \stdClass()];
+        $binder->sync($target, $source);
+        self::assertSame($source->items[0], $target->items->entries[0]->source);
+        self::assertNull($reference->get());
+        self::assertSame(1, $property->reads);
+    }
+
     public function testBuiltinTypesNeverReachTheClassAutoloader(): void
     {
         $source = new class {
