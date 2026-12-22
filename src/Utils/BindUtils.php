@@ -34,7 +34,7 @@ class BindUtils
     private string $version;
     private ?string $warmCachePath;
 
-    /** @var array<string, list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string}>> */
+    /** @var array<string, list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string, bool}>> */
     private array $storage = [];
 
     /** @var array<string, array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>>|null */
@@ -77,11 +77,11 @@ class BindUtils
             $source->__load();
         }
 
-        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName]) {
+        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName, $public]) {
             // As in PropertyAccessor, a getter takes precedence over the public property.
             $populated = '' !== $targetGetter
                 ? null !== $target->{$targetGetter}()
-                : $targetProperty->isPublic() && $targetProperty->isInitialized($target) && null !== $targetProperty->getValue($target);
+                : $public && $targetProperty->isInitialized($target) && null !== $targetProperty->getValue($target);
             if ($populated) {
                 continue;
             }
@@ -95,7 +95,13 @@ class BindUtils
                 $value = false === $mapper ? new $typeName($value) : new IterableView($value, $mapper);
             }
 
-            $this->writeTargetValue($target, $targetProperty, $value);
+            if ($public) {
+                $targetProperty->setValue($target, $value);
+            } else {
+                // The accessor takes its subject by reference. Keep the binding target unchanged.
+                $subject = $target;
+                $this->getAccessor()->setValue($subject, $targetProperty->getName(), $value);
+            }
         }
     }
 
@@ -153,18 +159,6 @@ class BindUtils
         $name = $type->getName();
 
         return \is_a($name, BindView::class, true) || \is_a($name, IterableView::class, true);
-    }
-
-    private function writeTargetValue(object $target, \ReflectionProperty $property, mixed $value): void
-    {
-        if ($property->isPublic()) {
-            $property->setValue($target, $value);
-
-            return;
-        }
-
-        // Non-public target properties go through the accessor for setter support and proper failures
-        $this->getAccessor()->setValue($target, $property->getName(), $value);
     }
 
     private function readSourceValue(object $source, \ReflectionProperty $property, string $getter): mixed
@@ -231,7 +225,7 @@ class BindUtils
     }
 
     /**
-     * @return list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string}>
+     * @return list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string, bool}>
      *
      * @throws \ReflectionException
      */
@@ -259,6 +253,7 @@ class BindUtils
                     self::resolveGetter($targetReflection, $name),
                     self::resolveGetter($sourceReflection, $name),
                     $type instanceof \ReflectionNamedType && !$type->isBuiltin() ? $type->getName() : null,
+                    $targetProperty->isPublic(),
                 ];
             }
         }

@@ -29,6 +29,41 @@ final class BindUtilsTest extends TestCase
         BindView::setBindUtils(null);
     }
 
+    public function testMixedTargetVisibilityKeepsSetterAndPopulatedChecksAcrossRows(): void
+    {
+        $template = new class {
+            public ?int $id = null;
+            private ?string $label = null;
+            public int $writes = 0;
+
+            public function setLabel(string $label): void
+            {
+                ++$this->writes;
+                $this->label = \strtoupper($label);
+            }
+
+            public function getLabel(): ?string
+            {
+                return $this->label;
+            }
+        };
+        $source = new class {
+            public int $id = 1;
+            public string $label = 'first';
+        };
+        $binder = new BindUtils();
+        foreach (['first', 'second'] as $i => $label) {
+            $target = clone $template;
+            $source->id = $i;
+            $source->label = $label;
+            $binder->sync($target, $source);
+            $source->id = 42;
+            $source->label = 'ignored';
+            $binder->sync($target, $source);
+            self::assertSame([$i, \strtoupper($label), 1], [$target->id, $target->getLabel(), $target->writes]);
+        }
+    }
+
     public function testCompatibilityOfNamedUnionAndIntersectionSources(): void
     {
         $fixture = new class {
