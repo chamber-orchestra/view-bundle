@@ -18,6 +18,28 @@ use Symfony\Component\Serializer\Normalizer\NormalizerInterface;
 
 final class IterableViewTest extends TestCase
 {
+    public function testClassStringKeepsObjectOnlyContractWithPermissiveConstructor(): void
+    {
+        $this->expectException(\TypeError::class);
+        new IterableView([42], NoArgumentsView::class);
+    }
+
+    public function testOverriddenMapUsesLateStaticBindingAndKeepsRepeatedKeys(): void
+    {
+        $entries = (static function (): \Generator {
+            yield 'same' => ['id' => 1];
+            yield 'same' => ['id' => 2];
+        })();
+        $list = new class($entries) extends IterableView {
+            protected static function map(array|object $value): DummyChildView
+            {
+                return new DummyChildView((object) $value);
+            }
+        };
+
+        self::assertSame([1, 2], \array_map(static fn ($item) => $item->source->id, $list->entries));
+    }
+
     public function testItMapsEntriesWithCallable(): void
     {
         $view = new IterableView([1, 2], static fn (int $value) => $value * 10);
@@ -115,4 +137,8 @@ final class DummyChildView extends View
     public function __construct(public object $source)
     {
     }
+}
+
+final class NoArgumentsView extends View
+{
 }

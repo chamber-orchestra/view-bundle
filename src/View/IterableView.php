@@ -21,6 +21,8 @@ class IterableView extends View implements NormalizableInterface
      */
     public function __construct(public iterable $entries = [], callable|string|null $map = null)
     {
+        // One pass preserves repeated generator keys and produces a dense list.
+        $mapped = [];
         if (\is_string($map)) {
             if (!\class_exists($map)) {
                 throw new \RuntimeException(\sprintf('Mapping class %s does not exist', $map));
@@ -30,15 +32,17 @@ class IterableView extends View implements NormalizableInterface
                 throw new \RuntimeException(\sprintf('Mapping class %s must implement ViewInterface', $map));
             }
 
-            $map = static fn (object $v) => new $map($v);
-        }
-
-        // One pass straight into the final list: no iterator_to_array/array_map/array_values copies,
-        // and generators that repeat keys keep every entry.
-        $map ??= [static::class, 'map'];
-        $mapped = [];
-        foreach ($entries as $entry) {
-            $mapped[] = $map($entry);
+            foreach ($entries as $entry) {
+                if (!\is_object($entry)) {
+                    throw new \TypeError(\sprintf('Class mapping expects an object, %s given.', \get_debug_type($entry)));
+                }
+                $mapped[] = new $map($entry);
+            }
+        } else {
+            $map ??= static::map(...);
+            foreach ($entries as $entry) {
+                $mapped[] = $map($entry);
+            }
         }
 
         $this->entries = $mapped;
