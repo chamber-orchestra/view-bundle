@@ -82,6 +82,24 @@ final class BindUtilsCacheWarmerTest extends TestCase
         self::assertSame(8, $target->other);
     }
 
+    public function testCachedFieldMetadataKeepsPairDirectionAndIgnoresUntypedFields(): void
+    {
+        $named = new class {
+            public string $title = '';
+            public $ignored;
+        };
+        $union = new class {
+            public string|int $title = 0;
+            public string $ignored = '';
+        };
+        $file = new BindUtilsCacheWarmer([$named::class, $union::class])->warmUp($this->cacheDir)[0];
+
+        $map = require $file;
+        self::assertSame(['title'], \array_keys($map[$named::class.'@'.$union::class]));
+        self::assertSame([], $map[$union::class.'@'.$named::class]);
+        self::assertSame(['ignored'], \array_keys($map[$union::class.'@'.$union::class]));
+    }
+
     public function testWarmupPreservesLiteralClassKeysAndDeclaringClasses(): void
     {
         $view = new class extends CacheWarmerSourceEntity {

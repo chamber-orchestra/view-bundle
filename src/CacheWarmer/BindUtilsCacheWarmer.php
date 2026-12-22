@@ -44,6 +44,7 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
     {
         $reflectionService = new ReflectionService();
         $mappings = [];
+        $properties = [];
 
         // Pre-compute View-to-View property mappings
         foreach ($this->viewClasses as $targetClass) {
@@ -52,9 +53,8 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
 
                 try {
                     $mappings[$cacheKey] = \var_export($cacheKey, true).' => '.$this->exportIntersection(
-                        $reflectionService,
-                        $targetClass,
-                        $sourceClass
+                        $properties[$targetClass] ??= $this->describeProperties($reflectionService, $targetClass),
+                        $properties[$sourceClass] ??= $this->describeProperties($reflectionService, $sourceClass),
                     );
                 } catch (\Throwable) {
                     // Skip mappings that can't be computed
@@ -107,41 +107,44 @@ final readonly class BindUtilsCacheWarmer implements CacheWarmerInterface
     }
 
     /**
-     * Export each pair as soon as it is computed. Only the PHP literals need
-     * to survive the full warmup. Temporary mapping arrays can be released immediately.
+     * Resolve and quote each typed field once per warmup, even when its class
+     * is paired with every other view as both a source and a target.
      *
-     * @param class-string $targetClassName
-     * @param class-string $sourceClassName
+     * @param class-string $class
+     *
+     * @return array<string, array{\ReflectionType, string, string}>
      */
-    private function exportIntersection(
-        ReflectionService $reflectionService,
-        string $targetClassName,
-        string $sourceClassName,
-    ): string {
-        $targetProperties = $reflectionService->getReflectionProperties($targetClassName);
-        $sourceProperties = $reflectionService->getReflectionProperties($sourceClassName);
-
-        $intersection = [];
-        $commonProperties = \array_intersect_key($targetProperties, $sourceProperties);
-
-        foreach ($commonProperties as $propertyName => $targetProperty) {
-            $sourceProperty = $sourceProperties[$propertyName];
-
-            $targetType = $targetProperty->getType();
-            $sourceType = $sourceProperty->getType();
-
-            if (null === $targetType || null === $sourceType) {
+    private function describeProperties(ReflectionService $reflectionService, string $class): array
+    {
+        $properties = [];
+        foreach ($reflectionService->getReflectionProperties($class) as $key => $property) {
+            if (null === $type = $property->getType()) {
                 continue;
             }
+            $properties[$key] = [
+                $type,
+                \var_export($key, true),
+                \var_export($property->getDeclaringClass()->getName(), true),
+            ];
+        }
+
+        return $properties;
+    }
+
+    /**
+     * @param array<string, array{\ReflectionType, string, string}> $targetProperties
+     * @param array<string, array{\ReflectionType, string, string}> $sourceProperties
+     */
+    private function exportIntersection(array $targetProperties, array $sourceProperties): string
+    {
+        $intersection = [];
+        foreach (\array_intersect_key($targetProperties, $sourceProperties) as $key => [$targetType, $name, $target]) {
+            [$sourceType, , $source] = $sourceProperties[$key];
 
             if (!BindUtils::isReflectionTypeValidForInitialization($targetType, $sourceType)) {
                 continue;
             }
 
-            // Export every dynamic string as a PHP literal, including anonymous class names.
-            $name = \var_export($propertyName, true);
-            $target = \var_export($targetProperty->getDeclaringClass()->getName(), true);
-            $source = \var_export($sourceProperty->getDeclaringClass()->getName(), true);
             $intersection[] = "{$name}=>[['class'=>{$target},'name'=>{$name}],['class'=>{$source},'name'=>{$name}]]";
         }
 
