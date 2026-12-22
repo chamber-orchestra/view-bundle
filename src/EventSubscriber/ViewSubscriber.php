@@ -16,6 +16,8 @@ use ChamberOrchestra\ViewBundle\Serializer\NativeProjection;
 use ChamberOrchestra\ViewBundle\View\CacheableViewInterface;
 use ChamberOrchestra\ViewBundle\View\CachedViewInterface;
 use ChamberOrchestra\ViewBundle\View\DataView;
+use ChamberOrchestra\ViewBundle\View\IterableView;
+use ChamberOrchestra\ViewBundle\View\ProjectedCollection;
 use ChamberOrchestra\ViewBundle\View\ResponseViewInterface;
 use ChamberOrchestra\ViewBundle\View\ViewInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -68,6 +70,16 @@ readonly class ViewSubscriber
     {
         if ($view instanceof DataView && null !== ($json = $this->nativeProjection?->tryJson($view))) {
             return $json;
+        }
+
+        // A custom constructor or getter may require PHP binding while the
+        // resulting Views still qualify for native JSON. Materialize only once.
+        if ($view instanceof DataView && DataView::class === $view::class && $view->data instanceof ProjectedCollection) {
+            $collection = $view->data;
+            $view = new DataView(new IterableView($collection->sources(), $collection->viewClass()), $view->getStatus(), $view->getHeaders());
+            if (null !== ($json = $this->nativeProjection?->tryJson($view))) {
+                return $json;
+            }
         }
 
         return $this->serializer->serialize(

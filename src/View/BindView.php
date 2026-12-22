@@ -39,6 +39,17 @@ abstract class BindView extends \stdClass implements ViewInterface
         return self::getBindUtils()->tryBindMany($first, $source, $sources);
     }
 
+    /**
+     * @internal
+     *
+     * @param class-string<self> $target
+     * @param list<string>       $fields
+     */
+    public static function canProject(string $target, object $source, array $fields): bool
+    {
+        return self::getBindUtils()->canProject($target, $source, $fields);
+    }
+
     protected static function getBindUtils(): BindUtils
     {
         return self::$bindUtils ??= new BindUtils();

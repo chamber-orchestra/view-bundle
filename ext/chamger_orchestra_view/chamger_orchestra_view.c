@@ -91,11 +91,18 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_json, 0, 2, IS_STRING, 1)
     ZEND_ARG_TYPE_INFO(0, fields, IS_ARRAY, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_map_json, 0, 3, IS_STRING, 1)
+    ZEND_ARG_TYPE_INFO(0, sources, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, viewClass, IS_STRING, 0)
+    ZEND_ARG_TYPE_INFO(0, fields, IS_ARRAY, 0)
+ZEND_END_ARG_INFO()
+
 static const zend_function_entry chamger_orchestra_view_functions[] = {
     PHP_FE(chamger_orchestra_view_try_bind, arginfo_chamger_orchestra_view_try_bind)
     PHP_FE(chamger_orchestra_view_try_bind_many, arginfo_bind_many)
     PHP_FE(chamger_orchestra_view_try_normalize, arginfo_normalize)
     PHP_FE(chamger_orchestra_view_try_json, arginfo_json)
+    PHP_FE(chamger_orchestra_view_try_map_json, arginfo_map_json)
     PHP_FE_END
 };
 
@@ -104,7 +111,7 @@ zend_module_entry chamger_orchestra_view_module_entry = {
     "chamger_orchestra_view",
     chamger_orchestra_view_functions,
     NULL, NULL, NULL, NULL, NULL,
-    "0.2.0",
+    "0.3.0",
     STANDARD_MODULE_PROPERTIES
 };
 

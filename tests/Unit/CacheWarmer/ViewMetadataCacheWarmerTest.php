@@ -13,6 +13,8 @@ namespace Tests\Unit\CacheWarmer;
 
 use ChamberOrchestra\ViewBundle\CacheWarmer\ViewMetadataCacheWarmer;
 use ChamberOrchestra\ViewBundle\Serializer\Metadata\ViewMetadataFactory;
+use ChamberOrchestra\ViewBundle\View\CacheableViewInterface;
+use ChamberOrchestra\ViewBundle\View\NativeScalarViewInterface;
 use ChamberOrchestra\ViewBundle\View\View;
 use PHPUnit\Framework\TestCase;
 
@@ -50,6 +52,65 @@ final class ViewMetadataCacheWarmerTest extends TestCase
                 ['name' => 'count', 'nullable' => false, 'hasDefaultValue' => true],
             ],
         ]], require $path);
+    }
+
+    public function testProjectionPreservesFieldOrderAndOnlyIncludesEligibleChildren(): void
+    {
+        $view = new class implements NativeScalarViewInterface {
+            public string $name;
+            public ?ProjectionChild $child = null;
+            public ?CachedProjectionChild $cached = null;
+            public ?UnknownProjectionChild $unknown = null;
+            public View $ordinary;
+            public ProjectionChild|string $union;
+            public static int $skip;
+            private ProjectionChild $hidden;
+        };
+        $cold = new ViewMetadataFactory();
+        $warmer = new ViewMetadataCacheWarmer($cold, [$view::class], '', 'projection');
+        $autoloads = [];
+        $spy = static function (string $class) use (&$autoloads): void {
+            if (UnknownProjectionChild::class === $class) {
+                $autoloads[] = $class;
+            }
+        };
+        \spl_autoload_register($spy, true, true);
+        try {
+            $warmer->warmUp($this->cacheDir);
+            $warm = new ViewMetadataFactory($this->cacheDir, 'projection');
+            foreach ([$cold, $warm] as $factory) {
+                self::assertSame(['name', 'child', 'cached', 'unknown', 'ordinary', 'union'], $factory->getProjectionFields($view::class));
+                self::assertSame(['child' => ProjectionChild::class], $factory->getProjectionChildren($view::class));
+            }
+            self::assertSame([], new \ReflectionProperty($warm, 'cache')->getValue($warm));
+            self::assertSame([], $autoloads);
+        } finally {
+            \spl_autoload_unregister($spy);
+        }
+    }
+
+    public function testColdProjectionDoesNotHydrateFullMetadataAndPreservesItsFieldList(): void
+    {
+        $view = new class implements NativeScalarViewInterface {
+            public int $age;
+            public ?ProjectionChild $child = null;
+            public static string $shared;
+            private string $private;
+        };
+        $factory = new ViewMetadataFactory();
+        $fields = $factory->getProjectionFields($view::class);
+        self::assertSame(['child' => ProjectionChild::class], $factory->getProjectionChildren($view::class));
+        self::assertSame([], new \ReflectionProperty($factory, 'cache')->getValue($factory));
+        self::assertSame(\array_column($factory->getMetadata($view::class)->properties, 'name'), $fields);
+    }
+
+    public function testLegacyCacheUsesItsOwnAllowlistWithoutAutoloadingTheView(): void
+    {
+        $legacy = [MissingView::class => ['className' => MissingView::class, 'properties' => [['name' => 'only', 'nullable' => true, 'hasDefaultValue' => true]]]];
+        \file_put_contents($this->cacheDir.'/view_metadata_legacy.php', '<?php return '.\var_export($legacy, true).';');
+        $factory = new ViewMetadataFactory($this->cacheDir, 'legacy');
+        self::assertSame(['only'], $factory->getProjectionFields(MissingView::class));
+        self::assertSame([], $factory->getProjectionChildren(MissingView::class));
     }
 
     public function testIsNotOptional(): void
@@ -152,5 +213,18 @@ final class ViewMetadataCacheWarmerTest extends TestCase
         self::assertCount(2, $cached);
         self::assertArrayHasKey($view1::class, $cached);
         self::assertArrayHasKey($view2::class, $cached);
+    }
+}
+
+final class ProjectionChild implements NativeScalarViewInterface
+{
+    public string $name;
+}
+
+final class CachedProjectionChild implements NativeScalarViewInterface, CacheableViewInterface
+{
+    public function getCacheSignature(): string
+    {
+        return 'cached';
     }
 }

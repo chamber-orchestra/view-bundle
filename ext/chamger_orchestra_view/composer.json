@@ -1,0 +1,25 @@
+{
+    "name": "chamber-orchestra/chamger-orchestra-view",
+    "description": "Optional native ViewBundle acceleration for binding, projection and JSON encoding on PHP 8.6",
+    "type": "php-ext",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "Andrew Lukin",
+            "homepage": "https://github.com/wtorsi"
+        }
+    ],
+    "homepage": "https://github.com/chamber-orchestra/chamger-orchestra-view",
+    "support": {
+        "issues": "https://github.com/chamber-orchestra/chamger-orchestra-view/issues"
+    },
+    "require": {
+        "php": "~8.6.0",
+        "ext-json": "*"
+    },
+    "php-ext": {
+        "extension-name": "chamger_orchestra_view",
+        "support-nts": true,
+        "support-zts": true
+    }
+}

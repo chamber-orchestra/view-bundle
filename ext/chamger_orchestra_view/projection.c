@@ -6,28 +6,53 @@
 #include "Zend/zend_smart_str.h"
 #include "ext/json/php_json.h"
 
-/* The HTTP fast path uses exactly JsonResponse::DEFAULT_ENCODING_OPTIONS. */
-#define VIEW_JSON_FLAGS (PHP_JSON_HEX_TAG | PHP_JSON_HEX_AMP | PHP_JSON_HEX_APOS | PHP_JSON_HEX_QUOT)
-
-typedef struct {
+/* A nested descriptor is [field name, exact class name, child fields].
+ * Resolve each offset once per batch. No class autoload or PHP callback here. */
+typedef struct view_field {
     zend_string *name;
     uint32_t offset;
     zend_string *encoded;
+    zend_class_entry *child_ce;
+    struct view_field *children;
+    uint32_t child_count;
 } view_field;
 
-static bool prepare_fields(zend_object *sample, HashTable *names, view_field *fields, uint32_t *count)
+static void release_fields(view_field *fields, uint32_t count)
 {
-    if (!plain_object(sample) || zend_hash_num_elements(names) > CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS) {
+    for (uint32_t i = 0; i < count; ++i) {
+        if (fields[i].encoded) {
+            zend_string_release(fields[i].encoded);
+        }
+        if (fields[i].children) {
+            release_fields(fields[i].children, fields[i].child_count);
+            efree(fields[i].children);
+        }
+    }
+}
+
+static bool prepare_fields(zend_class_entry *ce, HashTable *names, view_field *fields, uint32_t *count, uint32_t depth, uint32_t *budget)
+{
+    if (depth > 8 || zend_hash_num_elements(names) > CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS
+        || zend_hash_num_elements(names) > *budget) {
         return false;
     }
-
+    *budget -= zend_hash_num_elements(names);
     zval *entry;
     ZEND_HASH_FOREACH_VAL(names, entry) {
-        if (Z_TYPE_P(entry) != IS_STRING) {
+        zval *key = entry, *class_name = NULL, *sub = NULL;
+        if (Z_TYPE_P(entry) == IS_ARRAY) {
+            key = zend_hash_index_find(Z_ARRVAL_P(entry), 0);
+            class_name = zend_hash_index_find(Z_ARRVAL_P(entry), 1);
+            sub = zend_hash_index_find(Z_ARRVAL_P(entry), 2);
+            if (!class_name || Z_TYPE_P(class_name) != IS_STRING || !sub || Z_TYPE_P(sub) != IS_ARRAY) {
+                return false;
+            }
+        }
+        if (!key || Z_TYPE_P(key) != IS_STRING) {
             return false;
         }
-        zend_string *name = Z_STR_P(entry);
-        zend_property_info *info = plain_property(sample, name);
+        zend_string *name = Z_STR_P(key);
+        zend_property_info *info = plain_class_property(ce, name);
         if (!info) {
             return false;
         }
@@ -36,7 +61,19 @@ static bool prepare_fields(zend_object *sample, HashTable *names, view_field *fi
                 return false;
             }
         }
-        fields[(*count)++] = (view_field){name, info->offset, NULL};
+        view_field *f = &fields[(*count)++];
+        *f = (view_field){.name = name, .offset = info->offset};
+        if (sub) {
+            f->child_ce = zend_lookup_class_ex(Z_STR_P(class_name), NULL, ZEND_FETCH_CLASS_NO_AUTOLOAD);
+            uint32_t n = zend_hash_num_elements(Z_ARRVAL_P(sub));
+            if (!f->child_ce || f->child_ce->type != ZEND_USER_CLASS || n > CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS) {
+                return false;
+            }
+            f->children = safe_emalloc(n ? n : 1, sizeof(view_field), 0);
+            if (!prepare_fields(f->child_ce, Z_ARRVAL_P(sub), f->children, &f->child_count, depth + 1, budget)) {
+                return false;
+            }
+        }
     } ZEND_HASH_FOREACH_END();
     return true;
 }
@@ -54,7 +91,21 @@ static bool project_row(zend_object *row, view_field *fields, uint32_t count, zv
         if (Z_TYPE_P(value) == IS_NULL) {
             continue;
         }
-        if (Z_TYPE_P(value) < IS_FALSE || Z_TYPE_P(value) > IS_STRING) {
+        view_field *f = &fields[i];
+        if (f->children) {
+            if (Z_TYPE_P(value) != IS_OBJECT || Z_OBJCE_P(value) != f->child_ce || !plain_object(Z_OBJ_P(value))) {
+                return false;
+            }
+            if (!json) {
+                zval child;
+                if (!project_row(Z_OBJ_P(value), f->children, f->child_count, &child, NULL)) {
+                    zval_ptr_dtor(&child);
+                    return false;
+                }
+                zend_hash_add_new(Z_ARRVAL_P(out), f->name, &child);
+                continue;
+            }
+        } else if (Z_TYPE_P(value) < IS_FALSE || Z_TYPE_P(value) > IS_STRING) {
             return false;
         }
         if (!json) {
@@ -73,7 +124,11 @@ static bool project_row(zend_object *row, view_field *fields, uint32_t count, zv
         empty = false;
         smart_str_append(json, fields[i].encoded);
         smart_str_appendc(json, ':');
-        if (php_json_encode(json, value, VIEW_JSON_FLAGS) != SUCCESS) {
+        if (f->children) {
+            if (!project_row(Z_OBJ_P(value), f->children, f->child_count, NULL, json)) {
+                return false;
+            }
+        } else if (php_json_encode(json, value, VIEW_JSON_FLAGS) != SUCCESS) {
             return false;
         }
     }
@@ -109,7 +164,9 @@ static void project(INTERNAL_FUNCTION_PARAMETERS, bool encode)
     }
     view_field fields[CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS];
     uint32_t count = 0;
-    if (!prepare_fields(Z_OBJ_P(head), names, fields, &count)) {
+    uint32_t budget = 1024;
+    if (!plain_object(Z_OBJ_P(head)) || !prepare_fields(Z_OBJCE_P(head), names, fields, &count, 0, &budget)) {
+        release_fields(fields, count);
         RETURN_NULL();
     }
 
@@ -153,17 +210,13 @@ static void project(INTERNAL_FUNCTION_PARAMETERS, bool encode)
     } else {
         ok = project_row(Z_OBJ_P(head), fields, count, return_value, json);
     }
+    release_fields(fields, count);
     if (!encode) {
         if (!ok) {
             zval_ptr_dtor(return_value);
             RETURN_NULL();
         }
         return;
-    }
-    for (uint32_t i = 0; i < count; ++i) {
-        if (fields[i].encoded) {
-            zend_string_release(fields[i].encoded);
-        }
     }
     if (!ok || JSON_G(error_details).code != PHP_JSON_ERROR_NONE) {
         JSON_G(error_details) = saved;

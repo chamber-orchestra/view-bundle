@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package version="2.0" xmlns="http://pear.php.net/dtd/package-2.0"
+    xmlns:tasks="http://pear.php.net/dtd/tasks-1.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pear.php.net/dtd/package-2.0 http://pear.php.net/dtd/package-2.0.xsd">
+    <name>chamger_orchestra_view</name>
+    <channel>pecl.php.net</channel>
+    <summary>Optional native ViewBundle binding, projection and JSON encoding for PHP 8.6</summary>
+    <description>Accelerates supported data-only views in Chamber Orchestra ViewBundle. Distributed as a standalone source archive for local installation.</description>
+    <lead>
+        <name>Andrew Lukin</name>
+        <!-- GitHub handle for local packaging. No registered PECL account. -->
+        <user>wtorsi</user>
+        <email>wtorsi@users.noreply.github.com</email>
+        <active>yes</active>
+    </lead>
+    <date>2026-12-22</date>
+    <version>
+        <release>0.3.0</release>
+        <api>0.3.0</api>
+    </version>
+    <stability>
+        <release>alpha</release>
+        <api>alpha</api>
+    </stability>
+    <license uri="https://opensource.org/license/mit">MIT</license>
+    <notes>Add direct JSON projection from source collections and support eligible nested views.</notes>
+    <contents>
+        <dir name="/">
+            <file name="LICENSE" role="doc" />
+            <file name="README.md" role="doc" />
+            <file name="PACKAGING.md" role="doc" />
+            <file name="composer.json" role="doc" />
+            <file name="config.m4" role="src" />
+            <file name="chamger_orchestra_view.c" role="src" />
+            <file name="collection.c" role="src" />
+            <file name="fused.c" role="src" />
+            <file name="projection.c" role="src" />
+            <file name="view_internal.h" role="src" />
+            <dir name="tests">
+                <file name="001-bind.phpt" role="test" />
+                <file name="002-fallback.phpt" role="test" />
+                <file name="003-collection.phpt" role="test" />
+                <file name="004-projection.phpt" role="test" />
+                <file name="005-guards.phpt" role="test" />
+                <file name="006-fused.phpt" role="test" />
+                <file name="007-nested.phpt" role="test" />
+            </dir>
+        </dir>
+    </contents>
+    <dependencies>
+        <required>
+            <php>
+                <min>8.6.0</min>
+                <max>8.6.99</max>
+            </php>
+            <pearinstaller>
+                <min>1.10.0</min>
+            </pearinstaller>
+            <extension>
+                <name>json</name>
+            </extension>
+        </required>
+    </dependencies>
+    <providesextension>chamger_orchestra_view</providesextension>
+    <extsrcrelease />
+</package>

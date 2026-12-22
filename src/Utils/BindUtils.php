@@ -255,14 +255,36 @@ class BindUtils
     }
 
     /**
+     * @internal
+     *
+     * @param class-string<BindView> $target
+     * @param list<string>           $fields
+     */
+    public function canProject(string $target, object $source, array $fields): bool
+    {
+        if (self::class !== $this::class || $source instanceof Proxy || \is_a($target, Proxy::class, true)
+            || \str_contains($target, '\\__CG__\\')) {
+            return false;
+        }
+        $key = $target.'@'.$source::class;
+        if (!isset($this->storage[$key])) {
+            $this->getIntersectedProperties($target, $source, $key);
+        }
+
+        return $fields === ($this->nativeFields[$key] ?? null);
+    }
+
+    /**
+     * @param object|class-string $target
+     *
      * @return list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string, bool}>
      *
      * @throws \ReflectionException
      */
-    private function getIntersectedProperties(object $target, object $source, string $cacheKey): array
+    private function getIntersectedProperties(object|string $target, object $source, string $cacheKey): array
     {
         // Properties are mapped on real classes, but a proxy may supply its own getters.
-        $targetClass = RealClass::of($target);
+        $targetClass = \is_string($target) ? $target : RealClass::of($target);
         $sourceClass = RealClass::of($source);
         $properties = $this->loadFromWarmedCache($targetClass.'@'.$sourceClass)
             ?? $this->reflectProperties($targetClass, $sourceClass);
@@ -273,7 +295,7 @@ class BindUtils
             $sourceReflection = new \ReflectionClass($source);
             $native = \extension_loaded('chamger_orchestra_view') && \count($properties) <= 128
                 && !$source instanceof Proxy && !$target instanceof Proxy
-                && $sourceClass === $source::class && $targetClass === $target::class;
+                && $sourceClass === $source::class && (\is_string($target) || $targetClass === $target::class);
             foreach ($properties as $name => [$targetProperty, $sourceProperty]) {
                 $type = $targetProperty->getType();
                 $targetGetter = self::resolveGetter($targetReflection, $name);

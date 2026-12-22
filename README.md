@@ -22,6 +22,30 @@ This bypasses custom serializer logic on eligible HTTP responses. Only opt in
 when all declared public fields are safe to expose. Standard Composer installs
 continue to use PHP without the extension.
 
+### Direct and streaming JSON on PHP 8.6
+
+The optional [0.3.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view)
+is distributed through [PIE](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view).
+Install with `pie install chamber-orchestra/chamger-orchestra-view:0.3.0`
+in your target PHP environment. Rebuild the Symfony cache after schema changes.
+
+```php
+use ChamberOrchestra\ViewBundle\Serializer\JsonCollectionStream;
+use ChamberOrchestra\ViewBundle\View\ProjectedCollection;
+
+// Array of source objects, serialized on demand.
+return new ProjectedCollection($products, ProductView::class);
+
+// Alternatively, inject JsonCollectionStream $stream for an iterable.
+return $stream->response($products, ProductView::class, 256);
+```
+
+Eligible flat rows use direct projection. Other rows retain the regular
+binding path. Nested typed Views require explicit opt-in on each class.
+Sources must remain stable until serialization. With streaming, an error
+after the first batch can leave an incomplete response. Use the buffered
+variant when you must validate the entire response before sending headers.
+
 ## Key Features
 
 - **Typed view models** — define JSON response structures as PHP classes with typed properties
