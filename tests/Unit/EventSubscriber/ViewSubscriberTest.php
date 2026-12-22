@@ -20,6 +20,7 @@ use ChamberOrchestra\ViewBundle\View\BindView;
 use ChamberOrchestra\ViewBundle\View\CacheableViewInterface;
 use ChamberOrchestra\ViewBundle\View\CachedBindView;
 use ChamberOrchestra\ViewBundle\View\CachedView;
+use ChamberOrchestra\ViewBundle\View\CachedViewInterface;
 use ChamberOrchestra\ViewBundle\View\DataView;
 use ChamberOrchestra\ViewBundle\View\ResponseView;
 use ChamberOrchestra\ViewBundle\View\SourceCacheSignatureInterface;
@@ -169,6 +170,20 @@ final class ViewSubscriberTest extends TestCase
             [new CustomNormalizer(), new ViewNormalizer(new ViewMetadataFactory())],
             [new JsonEncoder()],
         );
+    }
+
+    public function testDisabledPoolSkipsBothSignatureAndTtlAtResponseLevel(): void
+    {
+        $descriptor = $this->createMock(CachedViewInterface::class);
+        $descriptor->expects(self::never())->method('getCacheSignature');
+        $descriptor->expects(self::never())->method('getTtl');
+        $serializer = $this->createMock(SerializerInterface::class);
+        $serializer->expects(self::once())->method('serialize')->willReturn('{"data":{"id":1}}');
+
+        $event = $this->createViewEvent($descriptor);
+        $subscriber = new ViewSubscriber($serializer, new ViewResponseCache());
+        $subscriber($event);
+        self::assertSame('{"data":{"id":1}}', $event->getResponse()?->getContent());
     }
 
     public function testCacheableViewIsCachedAutomatically(): void

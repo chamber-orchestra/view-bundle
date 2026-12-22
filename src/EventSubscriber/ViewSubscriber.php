@@ -27,13 +27,13 @@ readonly class ViewSubscriber
 {
     private const SERIALIZATION_FORMAT = 'json';
 
-    private ViewResponseCache $viewResponseCache;
+    private ?ViewResponseCache $viewResponseCache;
 
     public function __construct(
         private SerializerInterface $serializer,
         ?ViewResponseCache $viewResponseCache = null,
     ) {
-        $this->viewResponseCache = $viewResponseCache ?? new ViewResponseCache();
+        $this->viewResponseCache = $viewResponseCache?->isEnabled() ? $viewResponseCache : null;
     }
 
     public function __invoke(ViewEvent $event): void
@@ -46,7 +46,7 @@ readonly class ViewSubscriber
 
         $view = $this->wrap($result);
 
-        $json = $result instanceof CacheableViewInterface
+        $json = $result instanceof CacheableViewInterface && null !== $this->viewResponseCache
             ? $this->viewResponseCache->get(
                 $result->getCacheSignature(),
                 $result instanceof CachedViewInterface ? $result->getTtl() : null,
