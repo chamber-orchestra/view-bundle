@@ -85,6 +85,19 @@ Two cache warmers pre-compute reflection data at deploy time, writing exported P
 
 **ViewPass** (compiler pass) collects classes tagged `chamber_orchestra.view` and passes them to both cache warmers.
 
+## List responses and native code
+
+- Keep the standard View pipeline when output depends on serializer callbacks, authorization or custom getters. Review every public field before opting into `NativeScalarViewInterface`.
+- For flat authorized results use `src/Serializer/JsonRowProjection.php`. Preserve alias order, scalar types, null omission and JSON escaping. Use a fresh statement for `pdoResponse()`. Close it on every exit and never replay a partially read result.
+- The default reads the complete result. Only an explicit positive `maxRows` enables an overflow guard. Use 20, 50 and 100 rows for profiling and check 101, 128, 129 and 1000 for completeness. Keep SQL pagination and tenant filters in the caller.
+- Detect each native helper separately. The 0.3.0 module lacks the development PDO helper. Compare output with plain PHP, an older module and the current build. Run the [extension tests](ext/chamger_orchestra_view/README.md#build-and-test) after C changes.
+
+```sh
+vendor/bin/phpunit --filter 'PdoProjectionTest|JsonRowProjectionTest|NativeProjectionTest|ProjectedCollectionTest'
+```
+
+For timings, use the [list response comparison](README.md#choosing-a-list-response) and separate PHP peak memory from driver buffering and HTTP latency.
+
 ## Code Conventions
 
 - PSR-12 style, `declare(strict_types=1)` in every file, 4-space indent

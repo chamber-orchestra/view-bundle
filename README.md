@@ -57,8 +57,9 @@ variant when you must validate the entire response before sending headers.
 
 Use `JsonRowProjection` for read-only endpoints whose public fields and JSON types
 are known in advance. It returns a Symfony response directly. No additional
-Doctrine dependency is required by the bundle. The optional 0.4.0alpha4
-extension writes scalar rows in C. Earlier versions use the same PHP contract.
+Doctrine dependency is required by the bundle. Native scalar row encoding is available from the
+experimental 0.4.0alpha4 build, with direct PDO support from 0.4.0alpha5.
+Earlier modules use PHP for any missing helper.
 
 With Doctrine ORM, keep the existing scoped query, filters, parameters and order.
 Select only the public scalar aliases. Each result row becomes one JSON item,
@@ -541,6 +542,38 @@ An optional Redis benchmark (`CachedViewRedisProfile`) is excluded from the defa
 ```bash
 bin/phpbench run benchmark/CachedViewRedisProfile.php --report=aggregate
 ```
+
+### Choosing a list response
+
+Keep the normal View path for custom normalizers, computed fields or per-item
+access checks. For a flat read model, select only the public columns and use
+[JsonRowProjection](src/Serializer/JsonRowProjection.php). An ORM scalar
+projection keeps the query in Doctrine. Direct PDO requires the application
+to enforce the same permissions and filters in SQL.
+
+In a separate SQLite in-memory test on PHP 8.6 with Doctrine ORM 3.8 and
+the 0.4.0alpha4 module, scalar DQL arrays reduced median PHP CPU time by
+61.3% and extra peak memory by 60.0% compared with full entities. Against
+`SELECT NEW` DTOs, CPU time fell 25.6% but peak memory rose 64.5%. These
+12 workloads used 128–2,048 rows. Benchmark your current hydration mode.
+
+On PHP 8.6.0, macOS ARM64 and local PostgreSQL 18.7, the development
+`chamger_orchestra_view` 0.4.0alpha5 path was compared with DBAL
+`fetchAllAssociative()` plus `response()` on the same build. Both paths ran
+the parameterized query and built a Symfony JsonResponse. Each row below
+shows the median change across four text profiles and two projection widths
+(4 and 12 columns), with 20 trials per case.
+
+| Rows | Elapsed time | PHP CPU time | Extra PHP peak memory |
+| ---: | ---: | ---: | ---: |
+| 20 | −9.2% | −15.6% | −56.1% |
+| 50 | −7.2% | −14.6% | −69.0% |
+| 100 | −7.0% | −12.9% | −73.5% |
+
+These are common page sizes. Larger results also work without an explicit
+`maxRows`. The peak excludes external driver buffers and database memory.
+A separate FrankenPHP test with SQLite showed mixed HTTP latency changes.
+Measure client latency independently before switching an endpoint.
 
 ### Choosing the cache by View build cost
 
