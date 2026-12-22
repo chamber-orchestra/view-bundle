@@ -106,23 +106,24 @@ authorized scope and put the page size in SQL. Direct PDO bypasses ORM filters
 and DBAL middleware. Apply all access rules and soft-delete filters explicitly.
 
 ~~~php
-$size = max(1, min(100, $requestedSize));
+// Use the page size validated by the application.
 $stmt = $pdo->prepare(
     'SELECT id, title, price_cents AS "priceCents", note FROM products
      WHERE tenant_id = ? AND deleted_at IS NULL ORDER BY id LIMIT ?'
 );
 $stmt->bindValue(1, $authorizedTenantId, PDO::PARAM_INT);
-$stmt->bindValue(2, $size, PDO::PARAM_INT);
+$stmt->bindValue(2, $pageSize, PDO::PARAM_INT);
 $stmt->execute();
 
-return $projection->pdoResponse($stmt, maxRows: $size);
+return $projection->pdoResponse($stmt);
 ~~~
 
 Pass a fresh, unread result with matching aliases in projection order and
-exact PHP scalar types. The positive row limit defaults to 100. Reading one
-extra row throws `OverflowException` before any response is returned. This
-bounds the number of rows encoded. The driver may buffer the query and the
-complete JSON body still occupies memory. Limit large fields in SQL as well.
+exact PHP scalar types. By default the whole result is returned. Pages of
+20–100 rows are typical, and larger pages work the same way. An explicit
+positive `maxRows` guard raises `OverflowException` on the first excess row.
+The driver may buffer the query and the complete JSON body occupies memory.
+Use SQL pagination for lists and streaming for large exports.
 
 The optional native path reads a lazy row at a time. PHP alone and older
 extension builds use batches of up to 64 rows. For nonempty pages the first

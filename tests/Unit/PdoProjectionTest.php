@@ -115,29 +115,20 @@ final class PdoProjectionTest extends TestCase
         $this->projection->pdoResponse($this->db->query('SELECT id, title FROM product'));
     }
 
-    public function testPageLimitFailsInsteadOfSilentlyTruncating(): void
+    public function testDefaultResponseIncludesAllRowsAcrossBatchBoundaries(): void
     {
         $statement = $this->db->prepare('WITH RECURSIVE data(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM data WHERE i < ?) SELECT i AS id, NULL AS title FROM data');
-        foreach ([20, 50, 100, 101] as $n) {
+        foreach ([20, 50, 64, 100, 101, 128, 129, 1000] as $n) {
             $statement->bindValue(1, $n, \PDO::PARAM_INT);
             $statement->execute();
-            if ($n <= 100) {
-                $content = $this->projection->pdoResponse($statement)->getContent();
-                self::assertCount($n, \json_decode($content, true, flags: \JSON_THROW_ON_ERROR)['data']);
-            } else {
-                try {
-                    $this->projection->pdoResponse($statement);
-                    self::fail('Default page limit ignored.');
-                } catch (\OverflowException) {
-                    self::assertFalse($statement->fetch());
-                }
-                $statement->execute();
-                self::assertCount($n, \json_decode($this->projection->pdoResponse($statement, $n)->getContent(), true)['data']);
-            }
+            $content = $this->projection->pdoResponse($statement)->getContent();
+            $rows = \json_decode($content, true, flags: \JSON_THROW_ON_ERROR)['data'];
+            self::assertSame(\range(1, $n), \array_column($rows, 'id'));
+            self::assertFalse($statement->fetch());
         }
     }
 
-    public function testLimitDoesNotDrainCursor(): void
+    public function testExplicitLimitDoesNotDrainCursor(): void
     {
         $count = 0;
         $this->db->createFunction('seen', static function (int $id) use (&$count): int {

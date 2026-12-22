@@ -49,9 +49,10 @@ final readonly class JsonRowProjection
     }
 
     /** Consume and close an executed, dedicated statement, including on failure. */
-    public function pdoResponse(\PDOStatement $statement, int $maxRows = 100): JsonResponse
+    public function pdoResponse(\PDOStatement $statement, ?int $maxRows = null): JsonResponse
     {
         try {
+            $maxRows ??= \PHP_INT_MAX;
             if ($maxRows < 1) {
                 throw new \InvalidArgumentException('Expected a positive page limit.');
             }
