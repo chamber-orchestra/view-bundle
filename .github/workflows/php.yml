@@ -49,6 +49,21 @@ jobs:
       - name: Run test suite
         run: composer run-script test
 
+      - name: Test optional native binding on PHP 8.6
+        if: matrix.php == '8.6'
+        run: |
+          build=$(mktemp -d)
+          cp -R ext/chamber_view/. "$build/"
+          (
+            cd "$build"
+            phpize
+            ./configure --enable-chamber_view --with-php-config="$(command -v php-config)"
+            make -j2
+            NO_INTERACTION=1 REPORT_EXIT_STATUS=1 make test TESTS=tests
+          )
+          php -d "extension=$build/modules/chamber_view.so" --ri chamber_view
+          php -d "extension=$build/modules/chamber_view.so" vendor/bin/phpunit --no-progress
+
       - name: Run PHPStan
         run: composer run-script analyse
 

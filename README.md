@@ -13,6 +13,13 @@ A Symfony bundle that provides a **typed view layer for JSON API responses**. De
 
 Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
 
+## Optional native binding
+
+On PHP 8.6, the experimental [chamber_view extension](ext/chamber_view/README.md)
+can accelerate repeated binding of public typed properties. The default PHP
+installation works without it. Build and load the module only in the processes
+where you want to evaluate it.
+
 ## Key Features
 
 - **Typed view models** — define JSON response structures as PHP classes with typed properties

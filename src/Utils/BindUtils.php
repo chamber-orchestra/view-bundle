@@ -37,6 +37,9 @@ class BindUtils
     /** @var array<string, list<array{\ReflectionProperty, \ReflectionProperty, string, string, ?string, bool}>> */
     private array $storage = [];
 
+    /** @var array<string, list<string>> Only field names, evicted with their PHP mapping. */
+    private array $nativeFields = [];
+
     /** @var array<string, array<string, array{0: array{class: class-string, name: string}, 1: array{class: class-string, name: string}}>>|null */
     private ?array $warmedCache = null;
 
@@ -77,7 +80,14 @@ class BindUtils
             $source->__load();
         }
 
-        foreach ($this->getIntersectedProperties($target, $source) as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName, $public]) {
+        $cacheKey = $target::class.'@'.$source::class;
+        $bindings = $this->storage[$cacheKey] ?? $this->getIntersectedProperties($target, $source, $cacheKey);
+        if (isset($this->nativeFields[$cacheKey]) && \function_exists('chamber_view_try_bind')
+            && \chamber_view_try_bind($target, $source, $this->nativeFields[$cacheKey])) {
+            return;
+        }
+
+        foreach ($bindings as [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName, $public]) {
             // As in PropertyAccessor, a getter takes precedence over the public property.
             $populated = '' !== $targetGetter
                 ? null !== $target->{$targetGetter}()
@@ -229,14 +239,9 @@ class BindUtils
      *
      * @throws \ReflectionException
      */
-    private function getIntersectedProperties(object $target, object $source): array
+    private function getIntersectedProperties(object $target, object $source, string $cacheKey): array
     {
         // Properties are mapped on real classes, but a proxy may supply its own getters.
-        $cacheKey = $target::class.'@'.$source::class;
-        if (isset($this->storage[$cacheKey])) {
-            return $this->storage[$cacheKey];
-        }
-
         $targetClass = RealClass::of($target);
         $sourceClass = RealClass::of($source);
         $properties = $this->loadFromWarmedCache($targetClass.'@'.$sourceClass)
@@ -246,20 +251,33 @@ class BindUtils
         if ([] !== $properties) {
             $targetReflection = new \ReflectionClass($target);
             $sourceReflection = new \ReflectionClass($source);
+            $native = \extension_loaded('chamber_view') && \count($properties) <= 128
+                && !$source instanceof Proxy && !$target instanceof Proxy
+                && $sourceClass === $source::class && $targetClass === $target::class;
             foreach ($properties as $name => [$targetProperty, $sourceProperty]) {
                 $type = $targetProperty->getType();
-                $bindings[] = [
-                    $targetProperty, $sourceProperty,
-                    self::resolveGetter($targetReflection, $name),
-                    self::resolveGetter($sourceReflection, $name),
-                    $type instanceof \ReflectionNamedType && !$type->isBuiltin() ? $type->getName() : null,
-                    $targetProperty->isPublic(),
-                ];
+                $targetGetter = self::resolveGetter($targetReflection, $name);
+                $sourceGetter = self::resolveGetter($sourceReflection, $name);
+                $typeName = $type instanceof \ReflectionNamedType && !$type->isBuiltin() ? $type->getName() : null;
+                $public = $targetProperty->isPublic();
+                $bindings[] = [$targetProperty, $sourceProperty, $targetGetter, $sourceGetter, $typeName, $public];
+
+                // The native operation must not bypass accessors, conversions or hooks.
+                // The extension also checks each actual value before the first write.
+                $native = $native && $public && '' === $targetGetter && '' === $sourceGetter
+                    && null === $typeName && $sourceProperty->isPublic() && !$targetProperty->isReadOnly()
+                    && !$targetProperty->isStatic() && !$sourceProperty->isStatic()
+                    && $targetProperty->name === $name && $sourceProperty->name === $name
+                    && !$targetProperty->getHooks() && !$sourceProperty->getHooks();
+            }
+            if ($native && \function_exists('chamber_view_try_bind')) {
+                $this->nativeFields[$cacheKey] = \array_keys($properties);
             }
         }
 
         if (\count($this->storage) >= self::MAX_CACHE_SIZE) {
-            unset($this->storage[\array_key_first($this->storage)]);
+            $oldest = \array_key_first($this->storage);
+            unset($this->storage[$oldest], $this->nativeFields[$oldest]);
         }
 
         return $this->storage[$cacheKey] = $bindings;
