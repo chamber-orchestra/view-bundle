@@ -40,6 +40,9 @@ class BindUtils
     /** @var array<string, list<string>> Only field names, evicted with their PHP mapping. */
     private array $nativeFields = [];
 
+    /** @var array<class-string<BindView>, array<class-string, list<string>>> */
+    private array $approvedProjections = [];
+
     /** @var array<string, array{\ReflectionClass<object>, \ReflectionClass<object>}> */
     private array $plainPairs = [];
 
@@ -283,6 +286,10 @@ class BindUtils
      */
     public function canProject(string $target, object $source, array $fields): bool
     {
+        $approved = $this->approvedProjections[$target][$source::class] ?? null;
+        if (null !== $approved) {
+            return $fields === $approved;
+        }
         if (self::class !== $this::class || $source instanceof Proxy || \is_a($target, Proxy::class, true)
             || \str_contains($target, '\\__CG__\\')) {
             return false;
@@ -292,7 +299,14 @@ class BindUtils
             $this->getIntersectedProperties($target, $source, $key);
         }
 
-        return $fields === ($this->nativeFields[$key] ?? null);
+        if (!isset($this->nativeFields[$key])) {
+            return false;
+        }
+
+        // Retain only our own immutable field names. Callers can pass arrays containing references.
+        $this->approvedProjections[$target][$source::class] = $this->nativeFields[$key];
+
+        return $fields === $this->nativeFields[$key];
     }
 
     /**
@@ -343,6 +357,7 @@ class BindUtils
         }
 
         if (\count($this->storage) >= self::MAX_CACHE_SIZE) {
+            $this->approvedProjections = [];
             $oldest = \array_key_first($this->storage);
             unset($this->storage[$oldest], $this->nativeFields[$oldest], $this->plainPairs[$oldest]);
         }

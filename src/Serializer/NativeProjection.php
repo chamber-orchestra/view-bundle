@@ -27,6 +27,9 @@ final class NativeProjection
     /** @var array<class-string, list<mixed>> */
     private array $fields = [];
 
+    /** @var array<class-string<BindView>, list<string>> */
+    private array $mappedNames = [];
+
     public function __construct(private readonly ViewMetadataFactory $metadata)
     {
     }
@@ -117,17 +120,26 @@ final class NativeProjection
      */
     private function mappedFields(array $sources, string $class): ?array
     {
-        if (!\is_a($class, NativeScalarViewInterface::class, true)
-            || \is_a($class, CacheableViewInterface::class, true)
-            || \is_a($class, NormalizableInterface::class, true)
-            || \is_a($class, ResponseViewInterface::class, true)) {
-            return null;
+        $fields = $this->mappedNames[$class] ?? null;
+        if (null === $fields) {
+            if (!\is_a($class, NativeScalarViewInterface::class, true)
+                || \is_a($class, CacheableViewInterface::class, true)
+                || \is_a($class, NormalizableInterface::class, true)
+                || \is_a($class, ResponseViewInterface::class, true)) {
+                return null;
+            }
+            if ([] !== $sources) {
+                $fields = $this->metadata->getProjectionFields($class);
+                if (\count($this->mappedNames) >= 64) {
+                    $this->mappedNames = [];
+                }
+                $this->mappedNames[$class] = $fields;
+            }
         }
         if ([] === $sources) {
             return [];
         }
         $first = $sources[\array_key_first($sources)];
-        $fields = $this->metadata->getProjectionFields($class);
 
         return \is_object($first) && BindView::canProject($class, $first, $fields) ? $fields : null;
     }

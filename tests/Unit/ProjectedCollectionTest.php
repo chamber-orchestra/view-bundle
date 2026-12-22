@@ -139,6 +139,34 @@ final class ProjectedCollectionTest extends TestCase
         self::assertNull($this->projection->tryChunk([new CustomSource674()], Item674::class, true, false));
     }
 
+    public function testRepeatedProjectionRechecksTheMapperAndExactFields(): void
+    {
+        $mapper = new \ChamberOrchestra\ViewBundle\Utils\BindUtils();
+        $source = new Source674(1, 'one');
+        $expected = \function_exists('chamger_orchestra_view_try_map_json');
+        BindView::setBindUtils($mapper);
+        try {
+            $rows = [$source];
+            $collection = new DataView(new ProjectedCollection($rows, Item674::class));
+            self::assertSame($expected ? '{"data":[{"id":1,"title":"one"}]}' : null, $this->projection->tryJson($collection));
+            $field = 'title';
+            $fields = ['id', &$field];
+            self::assertSame($expected, $mapper->canProject(Item674::class, $source, $fields));
+            $field = 'other';
+            self::assertFalse($mapper->canProject(Item674::class, $source, $fields));
+            self::assertFalse($mapper->canProject(Item674::class, $source, ['title', 'id']));
+            self::assertNull($this->projection->tryChunk([new CustomSource674()], Item674::class, true, true));
+            $source->title = null;
+            self::assertSame($expected ? '{"data":[{"id":1}]}' : null, $this->projection->tryJson($collection));
+            BindView::setBindUtils(new class extends \ChamberOrchestra\ViewBundle\Utils\BindUtils {});
+            self::assertNull($this->projection->tryJson($collection));
+            BindView::setBindUtils($mapper);
+            self::assertSame($expected ? '{"data":[{"id":1}]}' : null, $this->projection->tryJson($collection));
+        } finally {
+            BindView::setBindUtils(null);
+        }
+    }
+
     public function testInvalidBatchSizeIsRejected(): void
     {
         $this->expectException(\InvalidArgumentException::class);

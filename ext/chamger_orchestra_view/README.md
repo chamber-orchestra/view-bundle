@@ -1,4 +1,4 @@
-# chamger_orchestra_view 0.4.0alpha2
+# chamger_orchestra_view 0.4.0alpha3
 
 An optional, experimental PHP 8.6 extension for ViewBundle. Normal Composer installs
 use the PHP implementation. Loading the extension opts a process into native
@@ -16,11 +16,20 @@ metadata and are internal to the integration.
 
 This checkout adds native stream fragments. The published 0.3.0 module remains
 compatible and uses the PHP framing path. For the development build, compile
-these sources locally. Standard JSON escaping and float conversion remain in
-ext/json. Plain printable ASCII strings up to 64 bytes, integers and booleans
-can be written directly to the buffer. AArch64 builds with NEON check up to
-256 bytes in complete 16-byte blocks with an overlapping tail. Define
-VIEW_NO_NEON at compile time to exercise the portable path. No FFI is required.
+these sources locally. No FFI is required.
+
+For the bundle's fixed JSON_HEX flags, scalar encoding writes integers, booleans
+and eligible UTF-8 strings of up to 4096 bytes directly into the response buffer.
+The encoder checks canonical UTF-8, rejects surrogate code points and emits
+surrogate pairs for supplementary characters. It commits the string length only
+after validation. It may reserve up to 24 KiB plus two quotes beyond the current
+output length to avoid a second pass. Invalid UTF-8, longer strings and floats go
+through ext/json. This optimization does not change serializer flags.
+
+AArch64 builds with NEON scan printable ASCII up to 256 bytes in 16-byte blocks.
+On little-endian AArch64, a second scan can copy spans of ASCII with up to 32
+escapes for strings of 64 to 4096 bytes. Compile with VIEW_NO_NEON to test the
+portable implementation.
 
 Direct mapping and streaming share a four-entry FIFO cache per PHP request.
 Each entry holds metadata for at most 128 fields with up to 4096 bytes of

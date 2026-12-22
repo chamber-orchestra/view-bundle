@@ -23,10 +23,11 @@ when all declared public fields are safe to expose. Standard Composer installs
 continue to use PHP without the extension.
 
 The local development extension emits complete stream fragments and reuses
-up to four checked mappings within a PHP request. On AArch64 it also uses
-NEON to check printable ASCII before writing unescaped strings.
-The bundle detects that capability at runtime and also works with the published
-0.3.0 module. Neither path requires enabling FFI.
+up to four checked mappings within a PHP request. It writes common JSON keys
+and UTF-8 strings up to 4096 bytes directly. Little-endian AArch64 builds also
+use NEON for ASCII strings with up to 32 escapes. Unsupported values and invalid
+UTF-8 retain the standard JSON handling. The bundle detects stream support at
+runtime and also works with the published 0.3.0 module. No FFI is required.
 
 ### Direct and streaming JSON on PHP 8.6
 
