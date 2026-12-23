@@ -157,7 +157,7 @@ zend_module_entry chamger_orchestra_view_module_entry = {
     PHP_RINIT(chamger_orchestra_view),
     PHP_RSHUTDOWN(chamger_orchestra_view),
     NULL,
-    "0.4.0alpha6",
+    "0.4.0",
     PHP_MODULE_GLOBALS(chamger_orchestra_view),
     NULL, NULL, NULL,
     STANDARD_MODULE_PROPERTIES_EX

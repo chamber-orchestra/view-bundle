@@ -21,31 +21,49 @@ List endpoints can project authorized Doctrine rows or a dedicated PDO statement
 
 ## Optional native binding and JSON
 
-On PHP 8.5 and 8.6, the experimental [chamger_orchestra_view extension](ext/chamger_orchestra_view/README.md)
-can bind homogeneous arrays in batches. Implement `NativeScalarViewInterface`
-on a data-only View to opt in to scalar normalization and direct JSON responses.
-This bypasses custom serializer logic on eligible HTTP responses. Only opt in
-when all declared public fields are safe to expose. Standard Composer installs
-continue to use PHP without the extension.
+The [stable 0.4.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view/releases/tag/v0.4.0)
+supports PHP 8.5 and 8.6. It is optional. Standard Composer installations use
+the PHP implementation. Loading the extension enables eligible batch bindings.
 
-The local development extension emits complete stream fragments and reuses
-up to four checked mappings within a PHP request. It writes common JSON keys
-and UTF-8 strings up to 4096 bytes directly. Little-endian AArch64 builds also
-use NEON for ASCII strings with up to 32 escapes. Unsupported values and invalid
-UTF-8 retain the standard JSON handling. The bundle detects stream support at
-runtime and also works with the published 0.3.0 module. No FFI is required.
+### Install with PIE
+
+Install [PIE](https://php.github.io/pie/) and the development tools for the target PHP installation
+(`phpize`, `php-config`, a C compiler, make, autoconf, libtool and unzip). Run these commands in the
+same environment as the PHP process that serves the application.
+
+```sh
+php -v
+php-config --version
+pie install chamber-orchestra/chamger-orchestra-view:0.4.0
+php --ri chamger_orchestra_view
+php -r 'echo phpversion("chamger_orchestra_view") ?: "not loaded", PHP_EOL;'
+```
+
+The last command should print `0.4.0`. The spelling **chamger** is intentional
+in the [PIE package](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
+and the PHP module. The Symfony configuration key remains `chamber_orchestra_view`.
+
+Build separately for each PHP version, CPU architecture and thread safety mode.
+If you manage INI files yourself, add `--skip-enable-extension` to the PIE install
+command and enable `extension=chamger_orchestra_view.so` once in the target PHP
+configuration. Check `php --ini` for the CLI configuration. PHP-FPM may use a
+different configuration directory. Reload PHP-FPM and restart long-running workers
+after installing or upgrading. Verify the module version in the serving process too.
+
+For a manual build and the PHPT suite, see [Build and test](ext/chamger_orchestra_view/README.md#build-and-test).
 
 ### Direct and streaming JSON on PHP 8.5 and 8.6
 
-For PHP 8.5, build the [local 0.4.0alpha6 sources](ext/chamger_orchestra_view/README.md#build-and-test).
-The same sources work on PHP 8.6. Compile separately for the target PHP
-module API, CPU architecture and NTS/ZTS mode. Run the extension tests and
-verify `php --ri chamger_orchestra_view` in the target environment.
+Implement `NativeScalarViewInterface` on a data-only View to opt in to scalar
+normalization and direct JSON responses. This bypasses custom serializer logic
+on eligible HTTP responses. Only opt in when every selected public field is safe
+to expose without serializer groups, redaction or custom normalizers.
 
-On PHP 8.6, the optional [0.3.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view)
-is distributed through [PIE](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view).
-Install with `pie install chamber-orchestra/chamger-orchestra-view:0.3.0`
-in your target PHP environment. Rebuild the Symfony cache after schema changes.
+The extension emits complete stream fragments and reuses up to four checked
+mappings within a PHP request. It writes common JSON keys and UTF-8 strings
+up to 4096 bytes directly. Little-endian AArch64 builds also use NEON for
+ASCII strings with up to 32 escapes. The bundle detects each helper at runtime
+and remains compatible with version 0.3.0 on PHP 8.6. No FFI is required.
 
 ```php
 use ChamberOrchestra\ViewBundle\Serializer\JsonCollectionStream;
@@ -68,9 +86,8 @@ variant when you must validate the entire response before sending headers.
 
 Use `JsonRowProjection` for read-only endpoints whose public fields and JSON types
 are known in advance. It returns a Symfony response directly. No additional
-Doctrine dependency is required by the bundle. Native scalar row encoding is available from the
-experimental 0.4.0alpha4 build, with direct PDO support from 0.4.0alpha5.
-On PHP 8.5 use alpha6. Direct PDO reads need PHP 8.5.12 or later. Earlier
+Doctrine dependency is required by the bundle. Version 0.4.0 includes native scalar row encoding.
+Direct PDO reads need PHP 8.5.12 or later and PDO headers at build time. Earlier
 8.5 releases use the PHP cursor loop with native batch encoding when available.
 Earlier modules use PHP for any missing helper.
 

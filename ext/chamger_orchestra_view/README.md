@@ -1,29 +1,56 @@
-# chamger_orchestra_view 0.4.0alpha6
+# chamger_orchestra_view 0.4.0
 
-An optional, experimental PHP 8.5 and 8.6 extension for ViewBundle. Normal Composer installs
-use the PHP implementation. Loading the extension opts a process into native
-binding. This replaces the experimental `chamber_view` module.
-Replace the old extension directive when upgrading. The Symfony extension alias
-remains `chamber_orchestra_view`. The JSON path requires an explicit opt-in.
+Stable optional PHP extension for [ViewBundle](https://github.com/chamber-orchestra/view-bundle/tree/8.2).
+It accelerates binding, projection, flat rows and streaming JSON on PHP 8.5 and 8.6.
+The bundle also works without the module. Loading the module enables eligible
+bindings. Direct JSON for View objects requires an explicit opt-in.
 
-See [Distribution and installation](PACKAGING.md) for PIE and local PECL
-installation. The standalone package name is `chamber-orchestra/chamger-orchestra-view`.
-Use the [ViewBundle](https://github.com/chamber-orchestra/view-bundle)
-integration matching this release. Exported functions require trusted mapping
-metadata and are internal to the integration.
+## Installation
 
-## Development version
+Use ViewBundle 8.2.3 or later in the 8.2 series for the complete integration.
+Install the bundle with Composer in the application and the extension with PIE
+in each target runtime.
 
-Starting with 0.4.0alpha6 the same sources build against PHP 8.5 and 8.6.
-Compile a separate module for each PHP module API, architecture and thread
-safety mode (NTS or ZTS). The build selects the matching JSON error state at
-compile time. Both versions support binding, projection and stream fragments.
-Direct PDO reads require PHP 8.5.12 or later with PDO headers. On 8.5.0–8.5.11
-the bundle reads rows in PHP and can still encode each batch in C.
+```sh
+composer require 'chamber-orchestra/view-bundle:^8.2.3'
+```
 
-This checkout adds native stream fragments. On PHP 8.6 the published 0.3.0 module
-remains compatible and uses the PHP framing path. For the development build, compile
-these sources locally. No FFI is required.
+### Install with PIE
+
+Install [PIE](https://php.github.io/pie/) and the development tools for the target PHP installation
+(`phpize`, `php-config`, a C compiler, make, autoconf, libtool and unzip). Run these commands in the
+same environment as the PHP process that serves the application.
+
+```sh
+php -v
+php-config --version
+pie install chamber-orchestra/chamger-orchestra-view:0.4.0
+php --ri chamger_orchestra_view
+php -r 'echo phpversion("chamger_orchestra_view") ?: "not loaded", PHP_EOL;'
+```
+
+The last command should print `0.4.0`. The spelling **chamger** is intentional
+in the [PIE package](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
+and the PHP module. The Symfony configuration key remains `chamber_orchestra_view`.
+
+Build separately for each PHP version, CPU architecture and thread safety mode.
+If you manage INI files yourself, add `--skip-enable-extension` to the PIE install
+command and enable `extension=chamger_orchestra_view.so` once in the target PHP
+configuration. Check `php --ini` for the CLI configuration. PHP-FPM may use a
+different configuration directory. Reload PHP-FPM and restart long-running workers
+after installing or upgrading. Verify the module version in the serving process too.
+
+For a source build, see [Build and test](#build-and-test). For the local
+PECL archive and release process, see [Packaging](PACKAGING.md).
+Replace any legacy `chamber_view` directive. The exported functions expect
+trusted mapping metadata and are internal to the ViewBundle integration.
+
+## Compatibility
+
+Direct PDO reads require PHP 8.5.12 or later and PDO headers at build time.
+On 8.5.0–8.5.11 the bundle reads rows in PHP and can still encode each batch in C.
+Version 0.3.0 remains compatible with PHP 8.6 and uses PHP for stream framing.
+No FFI is required.
 
 For the bundle's fixed JSON_HEX flags, scalar encoding writes integers, booleans
 and eligible UTF-8 strings of up to 4096 bytes directly into the response buffer.
@@ -113,7 +140,7 @@ inherits the original `BindView` constructor, the C helper reuses property
 offsets to construct the remaining rows. A custom constructor, destructor,
 lazy object, reference or incompatible field causes a fallback. Partial lists
 are discarded. Generators and callable mappings keep their normal semantics.
-The extension stores no class or instance pointers between calls.
+The batch binder retains no source or target instances after the call.
 
 ## Scalar projection and HTTP responses
 
@@ -155,7 +182,7 @@ services. Views without this marker retain the standard serializer.
   to the serializer's normal error handling. Empty lists use Symfony as well.
 
 For benchmarking, separate binding, normalization, JSON and the full response.
-Compare with and without JIT. The module is experimental and optional.
+Compare with and without JIT. Measure with and without the module under the same workload.
 
 ## Projected collections and nested views
 

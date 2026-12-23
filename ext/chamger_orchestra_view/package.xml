@@ -14,17 +14,17 @@
         <email>wtorsi@users.noreply.github.com</email>
         <active>yes</active>
     </lead>
-    <date>2026-12-22</date>
+    <date>2026-12-23</date>
     <version>
-        <release>0.4.0alpha6</release>
-        <api>0.4.0alpha6</api>
+        <release>0.4.0</release>
+        <api>0.4.0</api>
     </version>
     <stability>
-        <release>alpha</release>
-        <api>alpha</api>
+        <release>stable</release>
+        <api>stable</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Support PHP 8.5 and 8.6 with version-specific JSON error handling.</notes>
+    <notes>Support PHP 8.5 and 8.6, streaming JSON, typed row batches and direct PDO reads on PHP 8.5.12 and later.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
