@@ -90,7 +90,7 @@ Two cache warmers pre-compute reflection data at deploy time, writing exported P
 - Keep the standard View pipeline when output depends on serializer callbacks, authorization or custom getters. Review every public field before opting into `NativeScalarViewInterface`.
 - For flat authorized results use `src/Serializer/JsonRowProjection.php`. Preserve alias order, scalar types, null omission and JSON escaping. Use a fresh statement for `pdoResponse()`. Close it on every exit and never replay a partially read result.
 - The default reads the complete result. Only an explicit positive `maxRows` enables an overflow guard. Use 20, 50 and 100 rows for profiling and check 101, 128, 129 and 1000 for completeness. Keep SQL pagination and tenant filters in the caller.
-- Build extension 0.5.0 separately for PHP 8.5 and 8.6. Keep JSON state handling in `view_json.h`. PHP 8.5 exposes an error code and PHP 8.6 exposes a details struct. Run PHPT 019 on both versions and preserve the complete state when a native helper declines.
+- Build extension 0.6.0 separately for PHP 8.5 and 8.6. Keep JSON state handling in `view_json.h`. PHP 8.5 exposes an error code and PHP 8.6 exposes a details struct. Run PHPT 019 on both versions and preserve the complete state when a native helper declines.
 - On PHP 8.5.0–8.5.11 keep cursor handling in PHP. The PDO statement guard `in_param_event` is available from 8.5.12. PHPT 018 checks that a declined cursor remains unread.
 - Keep `ext/chamger_orchestra_view` synchronized with the standalone [PIE source repository](https://github.com/chamber-orchestra/chamger-orchestra-view). Verify the C version, both package.xml versions and stability, installation instructions and release tag together. Test a clean PIE installation on PHP 8.5 and 8.6. Direct PDO requires 8.5.12 or later and PDO headers.
 - Detect each native helper separately. The 0.3.0 module lacks the PDO helper. Compare output with plain PHP, an older module and the current build. Run the [extension tests](ext/chamger_orchestra_view/README.md#build-and-test) after C changes.
@@ -103,16 +103,16 @@ For timings, use the [list response comparison](README.md#choosing-a-list-respon
 
 ### Elasticsearch in consuming Symfony applications
 
-Use the [search examples](README.md#elasticsearch-search-pages) with ViewBundle 8.2.4 or later.
-Install `chamber-orchestra/view-bundle:^8.2.4` via Composer. For native search projection
-use `pie install chamber-orchestra/chamger-orchestra-view:0.5.0` in the target runtime.
+Use the [search examples](README.md#elasticsearch-search-pages) with ViewBundle 8.2.5 or later.
+Install `chamber-orchestra/view-bundle:^8.2.5` via Composer. For native search projection
+use `pie install chamber-orchestra/chamger-orchestra-view:0.6.0` in the target runtime.
 Import both classes from `ChamberOrchestra\ViewBundle\Serializer`.
 Keep tenant and permission filters, sorting and page size in the query.
 
-With the matching PaginationBundle development branch, supply
+With PaginationBundle 8.2.6, supply
 `projection: $projection->elasticsearchPlan($paths)` to `ElasticsearchSearch`.
 Use `asString()`, `raw_json: true` and `single_pass: true`. The optional
-`chamger_orchestra_view` 0.6.0dev extension reads cursor boundaries and
+`chamger_orchestra_view` 0.6.0 extension reads cursor boundaries and
 projects the visible page in one pass. Pass a non-null `$result->projectedJson`
 to `JsonResponse::fromJsonString()`. Otherwise call
 `$projection->elasticsearchResponse($result->viewSource(), $paths)` before

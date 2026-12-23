@@ -7,12 +7,12 @@ bindings. Direct JSON for View objects requires an explicit opt-in.
 
 ## Installation
 
-Use stable PIE release 0.5.0 with ViewBundle 8.2.4 or later for Elasticsearch projection.
+Use stable PIE release 0.6.0 with ViewBundle 8.2.5 or later for Elasticsearch projection.
 Install the bundle with Composer in the application and the extension with PIE
 in each target runtime.
 
 ```sh
-composer require 'chamber-orchestra/view-bundle:^8.2.4'
+composer require 'chamber-orchestra/view-bundle:^8.2.5'
 ```
 
 ### Install with PIE
@@ -24,12 +24,12 @@ same environment as the PHP process that serves the application.
 ```sh
 php -v
 php-config --version
-pie install chamber-orchestra/chamger-orchestra-view:0.5.0
+pie install chamber-orchestra/chamger-orchestra-view:0.6.0
 php --ri chamger_orchestra_view
 php -r 'echo phpversion("chamger_orchestra_view") ?: "not loaded", PHP_EOL;'
 ```
 
-The last command should print `0.5.0`. The spelling **chamger** is intentional
+The last command should print `0.6.0`. The spelling **chamger** is intentional
 in the [PIE package](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
 and the PHP module. The Symfony configuration key remains `chamber_orchestra_view`.
 
@@ -103,10 +103,9 @@ to the bundle. `chamger_orchestra_view_try_elasticsearch` handles decoded
 hits. Both paths preserve JSON error state. No client dependency or FFI
 is required. Module 0.4.0 uses the bundle's PHP selection path.
 
-### Cursor pages in 0.6.0dev
+### Cursor pages in 0.6.0
 
-Build this checkout to test the optional page helper. The released 0.5.0
-module continues to support regular projections. The private
+Use PaginationBundle 8.2.6 with ViewBundle 8.2.5 to project a raw search page and read cursor boundaries in one pass. The private
 `chamger_orchestra_view_try_elasticsearch_page` entry point accepts the
 original JSON, field schema, validated selectors, a positive limit and a
 reverse flag. It validates the document while projecting at most the limit

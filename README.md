@@ -13,18 +13,15 @@ A Symfony bundle that provides a **typed view layer for JSON API responses**. De
 
 Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
 
-## 8.2.4 — Elasticsearch search pages
+## 8.2.5 — Single-pass Elasticsearch cursor projection
 
-Project raw Elasticsearch JSON or decoded hits with `JsonRowProjection`. Use
-`ElasticsearchPage` for totals, aggregations and individual documents. See
-[examples and benchmarks](#elasticsearch-search-pages). The PHP fallback
-works without the optional extension.
+Pass `JsonRowProjection::elasticsearchPlan()` to PaginationBundle 8.2.6 for single-pass cursor pages with the optional `chamger_orchestra_view` 0.6.0 extension. Use `projectedJson` when available and the existing `viewSource()` projection otherwise. Keep the same field allowlist for both paths.
 
-[Changes since v8.2.3](https://github.com/chamber-orchestra/view-bundle/compare/v8.2.3...v8.2.4)
+[Changes since v8.2.4](https://github.com/chamber-orchestra/view-bundle/compare/v8.2.4...v8.2.5)
 
 ## Optional native binding and JSON
 
-The [stable 0.5.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view/releases/tag/v0.5.0)
+The [stable 0.6.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view/releases/tag/v0.6.0)
 supports PHP 8.5 and 8.6. It is optional. Standard Composer installations use
 the PHP implementation. Loading the extension enables eligible batch bindings.
 
@@ -37,12 +34,12 @@ same environment as the PHP process that serves the application.
 ```sh
 php -v
 php-config --version
-pie install chamber-orchestra/chamger-orchestra-view:0.5.0
+pie install chamber-orchestra/chamger-orchestra-view:0.6.0
 php --ri chamger_orchestra_view
 php -r 'echo phpversion("chamger_orchestra_view") ?: "not loaded", PHP_EOL;'
 ```
 
-The last command should print `0.5.0`. The spelling **chamger** is intentional
+The last command should print `0.6.0`. The spelling **chamger** is intentional
 in the [PIE package](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
 and the PHP module. The Symfony configuration key remains `chamber_orchestra_view`.
 
@@ -196,8 +193,8 @@ all tenant, authorization and soft-delete constraints that ORM filters supply.
 
 ### Elasticsearch search pages
 
-Install ViewBundle with `composer require 'chamber-orchestra/view-bundle:^8.2.4'`.
-[Extension 0.5.0](#install-with-pie) accelerates raw JSON and decoded hits on PHP 8.5 and 8.6.
+Install ViewBundle with `composer require 'chamber-orchestra/view-bundle:^8.2.5'`.
+[Extension 0.6.0](#install-with-pie) accelerates raw JSON and decoded hits on PHP 8.5 and 8.6.
 With module 0.4.0 or no module, the same bundle API falls back to PHP.
 
 For a flat list endpoint, pass the complete JSON response from the
@@ -238,10 +235,10 @@ return statement above with the following code. Keep the same raw string
 and project **before** reading from the page.
 
 
-With the matching PaginationBundle development branch, supply
+With PaginationBundle 8.2.6, supply
 `projection: $projection->elasticsearchPlan($paths)` to `ElasticsearchSearch`.
 Use `asString()`, `raw_json: true` and `single_pass: true`. The optional
-`chamger_orchestra_view` 0.6.0dev extension reads cursor boundaries and
+`chamger_orchestra_view` 0.6.0 extension reads cursor boundaries and
 projects the visible page in one pass. Pass a non-null `$result->projectedJson`
 to `JsonResponse::fromJsonString()`. Otherwise call
 `$projection->elasticsearchResponse($result->viewSource(), $paths)` before
@@ -319,7 +316,7 @@ relative to full decoding plus native projection on the same machine under load.
 ## Installation
 
 ```bash
-composer require chamber-orchestra/view-bundle:8.0.*
+composer require 'chamber-orchestra/view-bundle:8.2.5'
 ```
 
 Enable the bundle in `config/bundles.php`:

@@ -8,11 +8,10 @@ names when loading or checking the module.
 
 ## Stable package
 
-Run `pie install chamber-orchestra/chamger-orchestra-view:0.5.0` for PHP 8.5 or 8.6.
+Run `pie install chamber-orchestra/chamger-orchestra-view:0.6.0` for PHP 8.5 or 8.6.
 See the [installation instructions](README.md#installation) for verification and INI settings.
 
-This checkout builds 0.6.0dev for local testing of the cursor page helper.
-The development suffix is part of the local version and archive filename.
+Use ViewBundle 8.2.5 and PaginationBundle 8.2.6 for one-pass Elasticsearch cursor pages.
 
 ## Local PIE installation
 
@@ -46,7 +45,7 @@ pecl package package.xml
 ```
 
 To install a verified local archive in a dedicated PHP 8.5 or 8.6 environment, run
-`pecl install --offline ./chamger_orchestra_view-0.6.0dev.tgz`. Enable the
+`pecl install --offline ./chamger_orchestra_view-0.6.0.tgz`. Enable the
 module only once. Check the PHP module version before starting workers.
 
 ## PIE distribution
