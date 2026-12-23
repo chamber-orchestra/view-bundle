@@ -113,11 +113,12 @@ cp -R *.c *.h config.m4 tests "$build/"
     phpize &&
     ./configure --enable-chamger_orchestra_view --with-php-config="$(command -v php-config)" &&
     make -j2 &&
-    NO_INTERACTION=1 REPORT_EXIT_STATUS=1 make test TESTS=tests
+    NO_INTERACTION=1 REPORT_EXIT_STATUS=1 php run-tests.php -p "$(command -v php)" -d "extension=$PWD/modules/chamger_orchestra_view.so" tests
 )
 php -d "extension=$build/modules/chamger_orchestra_view.so" --ri chamger_orchestra_view
 ```
 
+Check that all 19 tests pass with no skips. The PDO test needs PDO SQLite enabled in the CLI.
 The CLI flag applies only to the selected process. Omit it to compare the
 fallback. Never load a module built for a different PHP module API, architecture
 or thread-safety mode. Use an isolated worker pool to compare representative

@@ -59,7 +59,12 @@ jobs:
             phpize
             ./configure --enable-chamger_orchestra_view --with-php-config="$(command -v php-config)"
             make -j2
-            NO_INTERACTION=1 REPORT_EXIT_STATUS=1 make test TESTS=tests
+            set -o pipefail
+            # Use the CLI extension directory so shared PDO and SQLite modules remain available.
+            NO_INTERACTION=1 REPORT_EXIT_STATUS=1 php run-tests.php --no-color -p "$(command -v php)" -d "extension=$PWD/modules/chamger_orchestra_view.so" tests | tee test.log
+            grep -Eq '^Tests skipped +: +0 ' test.log
+            grep -Eq '^Tests failed +: +0 ' test.log
+            grep -Eq '^Tests passed +: +[1-9][0-9]* ' test.log
           )
           php -d "extension=$build/modules/chamger_orchestra_view.so" --ri chamger_orchestra_view
           php -d "extension=$build/modules/chamger_orchestra_view.so" vendor/bin/phpunit --no-progress
