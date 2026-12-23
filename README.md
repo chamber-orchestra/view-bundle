@@ -193,17 +193,23 @@ all tenant, authorization and soft-delete constraints that ORM filters supply.
 
 ### Elasticsearch search pages
 
-In this checkout, pass the decoded search response to `JsonRowProjection::elasticsearchResponse()`.
-The [Elasticsearch PHP client](https://www.elastic.co/docs/reference/elasticsearch/clients/php/connecting)
-stays in the application. The projection accepts arrays and needs no client dependency.
+Use the **matching development checkout** of ViewBundle for this API.
+The published ViewBundle 8.2.3 lacks it. The matching development build of
+`chamger_orchestra_view` accelerates raw JSON and decoded hits on PHP 8.5 and 8.6.
+With module 0.4.0 or no module, the same bundle API falls back to PHP.
+
+For a flat list endpoint, pass the complete JSON response from the
+[Elasticsearch PHP client](https://www.elastic.co/docs/reference/elasticsearch/clients/php/connecting)
+directly. The bundle has no dependency on the client. If your application already
+has a decoded associative array you can pass it instead.
 
 ~~~php
 use ChamberOrchestra\ViewBundle\Serializer\JsonRowProjection;
 
-// $params already includes the tenant, access filters and page size.
+// $params already includes tenant and access filters, sorting and page size.
 $params['body']['_source'] = ['title', 'brand.name', 'active'];
 $params['body']['fields'] = ['price_cents'];
-$page = $client->search($params)->asArray();
+$raw = $client->search($params)->asString();
 
 $projection = new JsonRowProjection([
     'id' => 'string',
@@ -213,43 +219,73 @@ $projection = new JsonRowProjection([
     'active' => 'bool',
     'score' => '?float',
 ]);
-
-return $projection->elasticsearchResponse($page, [
+$paths = [
     'id' => ['_id'],
     'brand' => ['_source', 'brand', 'name'],
     'price' => ['fields', 'price_cents'],
     'score' => ['_score'],
-]);
+];
+
+return $projection->elasticsearchResponse($raw, $paths);
 ~~~
 
-- Output is a JSON object with a single `data` list in hit order. Duplicate hits stay in the list. Read totals, aggregations and `sort` values from the original page for pagination.
+#### Totals, aggregations and individual hits
+
+When the application also needs search metadata or a cursor, replace the
+return statement above with the following code. Keep the same raw string
+and project **before** reading from the page.
+
+~~~php
+use ChamberOrchestra\ViewBundle\Serializer\ElasticsearchPage;
+
+$page = new ElasticsearchPage($raw);
+$response = $projection->elasticsearchResponse($page, $paths);
+
+$total = $page->get(['hits', 'total']); // Preserve value and relation (eq or gte).
+$buckets = $page->get(['aggregations', 'brands', 'buckets'], []);
+$suggestions = $page->get(['suggest'], []);
+$firstHighlight = $page->get(['hits', 'hits', 0, 'highlight', 'title'], []);
+$last = $page->hitCount() - 1;
+$sort = $last >= 0 ? $page->get(['hits', 'hits', $last, 'sort']) : null;
+
+// Use these values internally, e.g. to build an authorized search_after cursor.
+return $response;
+~~~
+
+- `hitCount()` counts documents on this page. `hits.total` may be absent or a lower bound. Use the complete sort tuple for the next request and keep the query and ordering consistent.
+- `get()` accepts any path, including `_shards`, `took`, `pit_id`, `inner_hits` and custom plugin data. Use integer list indexes and literal keys. A missing path returns the supplied default (otherwise `null`). An explicit `null` stays null. Access also works for aggregation-only responses without projecting a list.
+- On the native raw path, the first metadata lookup decodes and caches the response outside `hits.hits`. A lookup with an integer hit index decodes and caches only that document. Passing the raw string directly avoids building a document index.
+- `all()`, `get([])`, reading the entire `hits` or `hits.hits` subtree, or reading before projection materializes the complete response once. For bulk work across all documents prefer `all()`. Keep the page local to the request.
+- Access to page data never adds it to the HTTP body. Only return reviewed public fields. Never expose a generic user-controlled path, raw page, private fields or diagnostic data. Authorize the query first. Direct JSON bypasses serializer groups, normalizers and redaction.
+
+#### Projection contract
+
+- The result contains one `data` list in hit order, including duplicates. Set the page size in Elasticsearch. There is no cutoff at 100 hits.
 - Each alias defaults to a literal key under `_source`. Use separate segments for nested properties. A dotted segment such as `price.raw` is a single key. Only explicitly mapped `_id` and `_score` select hit metadata.
 - [Elasticsearch fields](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/retrieve-selected-fields) must contain one value per selected field. Empty and multi-value arrays fail. Missing or null values are omitted for nullable aliases. Required values and PHP scalar types are checked without coercion.
-- Invalid mappings raise `InvalidArgumentException`. A timeout, failed shard, malformed page or invalid value raises `UnexpectedValueException`. Encoding errors raise `JsonException`. The method returns a complete response or throws.
-- Keep the schema and mapping in trusted application code. Enforce authorization in the search query. Direct JSON bypasses serializer groups, normalizers and redaction. Source filtering reduces the payload but does not grant access.
+- Invalid mappings raise `InvalidArgumentException`. A timeout, failed shard, malformed page or invalid value raises `UnexpectedValueException`. Invalid JSON or encoding errors raise `JsonException`. The method returns a complete response or throws.
+- The raw helper scans the complete JSON, validates skipped values and writes selected scalars in schema order. It delegates escaped string tokens to PHP's JSON extension. Escaped keys, duplicate watched keys, deeply nested documents, unsupported paths and wide schemas take the checked PHP fallback. Invalid input never yields a partial response.
 
-The native helper in the matching development extension reads selected values directly
-from decoded hits into one JSON buffer. With version 0.4.0 or without an extension,
-PHP selects the fields and uses the existing row encoder. Set the page size in
-Elasticsearch. The projection never truncates the result at 100 hits.
+#### Measuring raw JSON projection
 
 Run `php -d opcache.enable_cli=1 -d opcache.jit=off benchmark/ElasticsearchProfile.php`
-with and without the matching extension. The script verifies identical bytes and
-compares manual extraction with direct projection for 20, 50, 100 and 500 hits.
-It reports elapsed microseconds and extra PHP peak bytes, with JSON decoding
-measured separately from projection of an already decoded page. It excludes
-network time and Elasticsearch query execution.
+with and without the matching extension. The benchmark checks identical response
+bytes for 20, 50, 100 and 500 hits. It also verifies the total and final sort tuple.
+Compare `decode/direct` (full JSON decoding plus native hit projection), `decode/raw`
+and `decode/raw_pagination` (raw projection plus both lookups).
 
-Local medians from 33 paired samples on PHP 8.6.0, Apple Silicon, CLI OPcache on
-and JIT off, using the same native row encoder for the manual baseline. The
-six-field fixture includes a nested brand, a singleton price and optional score.
-The memory column compares additional PHP peak allocation for decoded inputs.
+Local medians from 33 samples per case on PHP 8.6.0, Apple Silicon, CLI OPcache on
+and JIT off. The synthetic fixture has six fields, a nested brand, a singleton
+price and an optional score. Results measure processing after receiving the
+body and exclude query execution, transport and client overhead. Timings are
+relative to full decoding plus native projection on the same machine under load.
 
-| Hits | Manual rows | Direct hits | Extra peak bytes, manual → direct | Time saved including decoding |
-| ---: | ---: | ---: | ---: | ---: |
-| 20 | 7.13 µs | 6.18 µs | 14,384 → 7,840 | 3.3% |
-| 50 | 14.70 µs | 11.41 µs | 30,400 → 11,936 | 4.6% |
-| 100 | 28.62 µs | 21.46 µs | 58,672 → 20,128 | 5.5% |
+| Hits | Raw time saved | Time saved with total and sort | Extra PHP peak bytes, full decode → raw → raw with lookups |
+| ---: | ---: | ---: | ---: |
+| 20 | 61.7% | 52.5% | 60,824 → 7,968 → 10,712 |
+| 50 | 67.6% | 63.6% | 142,120 → 12,064 → 16,088 |
+| 100 | 68.4% | 64.4% | 279,192 → 20,256 → 29,912 |
+| 500 | 72.6% | 71.3% | 1,362,968 → 73,504 → 95,448 |
 
 ## Key Features
 

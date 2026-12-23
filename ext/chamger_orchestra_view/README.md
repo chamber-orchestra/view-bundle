@@ -83,20 +83,25 @@ rows use exact keys. The native encoder rejects mismatches, references and
 invalid values before returning any fragment. PHP handles declined batches and
 reports errors. No cursor, database connection or row survives the call.
 
-## Elasticsearch hits in the development build
+## Elasticsearch in the development build
 
-The new `chamger_orchestra_view_try_elasticsearch` helper consumes a list of
-decoded `hits.hits` entries, a scalar schema and validated paths. Use
-`JsonRowProjection::elasticsearchResponse()` in the matching bundle. Pass
-the complete decoded response to that method. Keep search authorization in
-the caller and map public fields explicitly.
+Use the matching ViewBundle checkout. Pass the full search response from
+`$client->search($params)->asString()` to `JsonRowProjection::elasticsearchResponse($raw, $paths)`.
+For totals, facets or cursors, wrap the string in `new ElasticsearchPage($raw)`
+from `ChamberOrchestra\ViewBundle\Serializer`. Project first, then use
+`$page->get(['hits', 'total'])` or `$page->get(['aggregations'])`. Integer
+hit indexes allow selective decoding of a single document, including its
+`sort` tuple. `$page->all()` decodes the complete page. Only declared fields
+are emitted. Always authorize the query in the calling application.
 
-The encoder selects nested `_source` keys, `_id`, `_score` and singleton
-`fields` values without creating a row array or a View per hit. Schema order
-controls output. More than 128 fields, references and invalid values decline
-the entire call so PHP can validate the page. Input arrays and the JSON error
-state remain intact. No Elasticsearch client or FFI dependency is required.
-The published 0.4.0 module uses the bundle's PHP selection path.
+The private `chamger_orchestra_view_try_elasticsearch_json` helper scans raw
+JSON in one pass and returns the encoded body and list boundaries, optionally
+with document offsets. It validates ignored values, limits native nesting to
+32 levels and uses at most 256 plan nodes and 128 fields. Escaped string
+tokens use ext/json. Unsupported inputs discard the buffer and fall back
+to the bundle. `chamger_orchestra_view_try_elasticsearch` handles decoded
+hits. Both paths preserve JSON error state. No client dependency or FFI
+is required. Module 0.4.0 uses the bundle's PHP selection path.
 
 ## PDO pages
 

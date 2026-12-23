@@ -113,6 +113,13 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_rows, 0, 5, IS_STRING, 1)
     ZEND_ARG_TYPE_INFO(0, last, _IS_BOOL, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_elasticsearch_json, 0, 3, IS_ARRAY, 1)
+    ZEND_ARG_TYPE_INFO(0, raw, IS_STRING, 0)
+    ZEND_ARG_TYPE_INFO(0, fields, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO(0, paths, IS_ARRAY, 0)
+    ZEND_ARG_TYPE_INFO_WITH_DEFAULT_VALUE(0, indexHits, _IS_BOOL, 0, "false")
+ZEND_END_ARG_INFO()
+
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_elasticsearch, 0, 3, IS_STRING, 1)
     ZEND_ARG_TYPE_INFO(0, hits, IS_ARRAY, 0)
     ZEND_ARG_TYPE_INFO(0, fields, IS_ARRAY, 0)
@@ -126,6 +133,7 @@ ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(arginfo_pdo_rows, 0, 3, IS_STRING, 1)
 ZEND_END_ARG_INFO()
 
 static const zend_function_entry chamger_orchestra_view_functions[] = {
+    PHP_FE(chamger_orchestra_view_try_elasticsearch_json, arginfo_elasticsearch_json)
     PHP_FE(chamger_orchestra_view_try_elasticsearch, arginfo_elasticsearch)
     PHP_FE(chamger_orchestra_view_try_pdo, arginfo_pdo_rows)
     PHP_FE(chamger_orchestra_view_try_rows, arginfo_rows)

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use ChamberOrchestra\ViewBundle\Serializer\ElasticsearchPage;
 use ChamberOrchestra\ViewBundle\Serializer\JsonRowProjection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -111,5 +112,87 @@ final class ElasticsearchProjectionTest extends TestCase
     {
         $this->expectException(\JsonException::class);
         new JsonRowProjection(['name' => 'string'])->elasticsearchResponse(['hits' => ['hits' => [['_source' => ['name' => "\xff"]]]]]);
+    }
+
+    public function testRawProjectionKeepsArbitraryDataPrivateAndAccessible(): void
+    {
+        $hit = ['_id' => '005', 'sort' => [3, 'a'], 'highlight' => ['a.b' => ['<em>Hi</em>']], '_source' => ['name' => "Тест 🎉 & \"A\"\n", 'private' => true]];
+        $data = ['took' => 0, 'timed_out' => false, '_shards' => ['failed' => 0], 'hits' => ['total' => ['value' => 101, 'relation' => 'gte'], 'hits' => \array_fill(0, 137, $hit), 'max_score' => null], 'aggregations' => ['brands' => ['buckets' => [['key' => 'A']]]], 'suggest' => ['test' => []], 'pit_id' => 'private'];
+        $p = new JsonRowProjection(['key' => 'string', 'name' => 'string']);
+        $paths = ['key' => ['_id']];
+        $expected = $p->elasticsearchResponse($data, $paths)->getContent();
+        foreach ([$data, \json_encode($data, \JSON_THROW_ON_ERROR | \JSON_PRETTY_PRINT), \json_encode($data, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE)] as $input) {
+            self::assertSame($expected, $p->elasticsearchResponse($input, $paths)->getContent());
+            $page = new ElasticsearchPage($input);
+            self::assertSame($expected, $p->elasticsearchResponse($page, $paths)->getContent());
+            self::assertSame(137, $page->hitCount());
+            self::assertSame(101, $page->get(['hits', 'total', 'value']));
+            self::assertNull($page->get(['hits', 'max_score'], 'missing'));
+            self::assertFalse($page->get(['timed_out'], true));
+            self::assertSame(0, $page->get(['took'], 4));
+            self::assertSame('A', $page->get(['aggregations', 'brands', 'buckets', 0, 'key']));
+            self::assertSame([], $page->get(['suggest', 'test']));
+            self::assertSame('private', $page->get(['pit_id']));
+            self::assertSame('missing', $page->get(['nothing'], 'missing'));
+            self::assertSame('<em>Hi</em>', $page->get(['hits', 'hits', 0, 'highlight', 'a.b', 0]));
+            self::assertSame([3, 'a'], $page->get(['hits', 'hits', 136, 'sort']));
+            self::assertSame($hit, $page->get(['hits', 'hits', 1]));
+            self::assertSame('missing', $page->get(['hits', 'hits', 137], 'missing'));
+            self::assertSame('missing', $page->get(['hits', 'hits', -1], 'missing'));
+            self::assertSame('missing', $page->get(['hits', 'hits', \PHP_INT_MAX], 'missing'));
+            self::assertSame($hit, $page->get(['hits', 'hits', '0']));
+            self::assertSame($data['hits'], $page->get(['hits']));
+            self::assertSame($data, $page->all());
+            self::assertSame($expected, $p->elasticsearchResponse($page, $paths)->getContent());
+        }
+    }
+
+    public function testReadBeforeProjectionAndAggregationOnly(): void
+    {
+        $page = new ElasticsearchPage('{"aggregations":{"value":1}}');
+        self::assertSame(0, $page->hitCount());
+        self::assertSame(1, $page->get(['aggregations', 'value']));
+        self::assertSame(['aggregations' => ['value' => 1]], $page->all());
+        $this->expectException(\UnexpectedValueException::class);
+        new JsonRowProjection(['id' => 'int'])->elasticsearchResponse($page);
+    }
+
+    public function testRawDuplicateKeysAndEscapedNamesMatchPhp(): void
+    {
+        $p = new JsonRowProjection(['id' => 'int']);
+        foreach (['{"id":1,"id":2}', '{"\u0069d":2}', '{"id":-0}', '{"id":9223372036854775807}'] as $source) {
+            $raw = '{"hits":{"hits":[{"_source":'.$source.'}]}}';
+            self::assertSame($p->elasticsearchResponse(\json_decode($raw, true, 512, \JSON_THROW_ON_ERROR))->getContent(), $p->elasticsearchResponse($raw)->getContent());
+        }
+    }
+
+    public static function malformedJson(): iterable
+    {
+        foreach (['', '{}x', '{"hits":{"hits":[]}} []', '{"hits":{"hits":[]},}', '{"hits":{"hits":[]}}'."\0", '{"hits":{"hits":[]}, "unused":'.\str_repeat('[', 512).\str_repeat(']', 512).'}'] as $raw) {
+            yield [$raw];
+        }
+        foreach (['01', '-.1', '1.', '1e+', 'nul', 'truex', '[1,]', '[,]', '{"abc":}', '"\uD800"', '"\z"', "\"\xff\"", "\"\xed\xa0\x80\"", "\"\n\""] as $invalid) {
+            yield ['{"hits":{"hits":[]},"unused":'.$invalid.'}'];
+        }
+    }
+
+    #[DataProvider('malformedJson')]
+    public function testRawRequiresValidJsonEvenOutsideTheProjection(string $raw): void
+    {
+        $this->expectException(\JsonException::class);
+        new JsonRowProjection(['id' => 'int'])->elasticsearchResponse($raw);
+    }
+
+    public function testRejectsLateFailureAfterLastHit(): void
+    {
+        $p = new JsonRowProjection(['id' => 'int']);
+        foreach (['"timed_out":true', '"error":false', '"_shards":{"failed":2}', '"hits":{"hits":[{}]}'] as $tail) {
+            try {
+                $p->elasticsearchResponse('{"hits":{"hits":[{"_source":{"id":1}}]},'.$tail.'}');
+                self::fail('Expected a page error.');
+            } catch (\UnexpectedValueException) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 }

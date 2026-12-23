@@ -49,21 +49,29 @@ final readonly class JsonRowProjection
     }
 
     /**
-     * Project a decoded Elasticsearch search response. Unmapped aliases read
+     * Project a raw or decoded Elasticsearch search response. Unmapped aliases read
      * literal keys under _source. Every path is trusted application configuration.
      *
-     * @param array<mixed>            $result
-     * @param array<array-key, mixed> $paths  Output alias to a list of exact path segments
+     * @param array<mixed>|string|ElasticsearchPage $result
+     * @param array<array-key, mixed>               $paths  Output alias to a list of exact path segments
      */
-    public function elasticsearchResponse(array $result, array $paths = []): JsonResponse
+    public function elasticsearchResponse(array|string|ElasticsearchPage $result, array $paths = []): JsonResponse
     {
+        $selectors = $this->elasticsearchPaths($paths);
+        if (!\is_array($result)) {
+            $page = \is_string($result) ? new ElasticsearchPage($result) : $result;
+            $json = $page->tryProject($this->fields, $selectors, $result instanceof ElasticsearchPage);
+            if (null !== $json) {
+                return JsonResponse::fromJsonString($json);
+            }
+            $result = $page->all();
+        }
         $shards = $result['_shards'] ?? [];
         if (isset($result['error']) || ($result['timed_out'] ?? false) || !\is_array($shards) || ($shards['failed'] ?? 0)
             || !\is_array($result['hits'] ?? null) || !\is_array($hits = $result['hits']['hits'] ?? null) || !\array_is_list($hits)) {
             throw new \UnexpectedValueException('Expected a complete Elasticsearch search page.');
         }
 
-        $selectors = $this->elasticsearchPaths($paths);
         if ([] === $hits) {
             return JsonResponse::fromJsonString('{"data":[]}');
         }

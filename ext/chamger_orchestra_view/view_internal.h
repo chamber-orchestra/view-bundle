@@ -51,6 +51,7 @@ static inline zend_property_info *plain_property(zend_object *obj, zend_string *
 
 #define VIEW_JSON_FLAGS (PHP_JSON_HEX_TAG | PHP_JSON_HEX_AMP | PHP_JSON_HEX_APOS | PHP_JSON_HEX_QUOT)
 
+PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json);
 PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch);
 PHP_FUNCTION(chamger_orchestra_view_try_pdo);
 PHP_FUNCTION(chamger_orchestra_view_try_rows);

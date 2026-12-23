@@ -187,6 +187,8 @@ static bool search_path(HashTable *path, hit_selector *selector)
     return zend_string_equals_literal(root, "_source");
 }
 
+#include "elasticsearch_json.h"
+
 PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch)
 {
     HashTable *hits, *schema, *paths;

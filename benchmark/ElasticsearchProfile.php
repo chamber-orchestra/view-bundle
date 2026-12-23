@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 namespace Benchmark;
 
+use ChamberOrchestra\ViewBundle\Serializer\ElasticsearchPage;
 use ChamberOrchestra\ViewBundle\Serializer\JsonRowProjection;
 
 require_once \dirname(__DIR__).'/vendor/autoload.php';
@@ -56,6 +57,24 @@ foreach ([20, 50, 100, 500] as $size) {
                 throw new \LogicException('Different response bytes.');
             }
             $runs[$method] = $run;
+        }
+        if ('decode' === $mode) {
+            $runs['raw'] = static fn () => $projection->elasticsearchResponse($raw, $paths)->getContent();
+            $runs['raw_pagination'] = static function () use ($projection, $raw, $paths): string {
+                $page = new ElasticsearchPage($raw);
+                $body = $projection->elasticsearchResponse($page, $paths)->getContent();
+                $last = $page->hitCount() - 1;
+                if (500 !== $page->get(['hits', 'total', 'value']) || [$last, (string) $last] !== $page->get(['hits', 'hits', $last, 'sort'])) {
+                    throw new \LogicException('Unexpected hit count.');
+                }
+
+                return $body;
+            };
+            foreach ($runs as $run) {
+                if ($run() !== $expected) {
+                    throw new \LogicException('Different raw response bytes.');
+                }
+            }
         }
         $iterations = \intdiv(10000, $size);
         for ($sample = 0; $sample < 12; ++$sample) {
