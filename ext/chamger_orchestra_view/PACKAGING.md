@@ -43,7 +43,7 @@ pecl package package.xml
 ```
 
 To install a verified local archive in a dedicated PHP 8.5 or 8.6 environment, run
-`pecl install --offline ./chamger_orchestra_view-0.4.0.tgz`. Enable the
+`pecl install --offline ./chamger_orchestra_view-0.5.0dev.tgz`. Enable the
 module only once. Check the PHP module version before starting workers.
 
 ## PIE distribution

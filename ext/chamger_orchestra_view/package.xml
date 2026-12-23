@@ -16,15 +16,15 @@
     </lead>
     <date>2026-12-23</date>
     <version>
-        <release>0.4.0</release>
-        <api>0.4.0</api>
+        <release>0.5.0dev</release>
+        <api>0.5.0dev</api>
     </version>
     <stability>
-        <release>stable</release>
-        <api>stable</api>
+        <release>devel</release>
+        <api>devel</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Support PHP 8.5 and 8.6, streaming JSON, typed row batches and direct PDO reads on PHP 8.5.12 and later.</notes>
+    <notes>Add direct scalar projection from decoded Elasticsearch search hits.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
@@ -59,6 +59,7 @@
                 <file name="017-rows.phpt" role="test" />
                 <file name="018-pdo.phpt" role="test" />
                 <file name="019-json-state.phpt" role="test" />
+                <file name="020-elasticsearch.phpt" role="test" />
             </dir>
         </dir>
     </contents>

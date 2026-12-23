@@ -191,6 +191,66 @@ custom normalizers, cache hooks and field-level decisions. Keep the regular
 View path if an endpoint relies on them. DBAL queries must explicitly enforce
 all tenant, authorization and soft-delete constraints that ORM filters supply.
 
+### Elasticsearch search pages
+
+In this checkout, pass the decoded search response to `JsonRowProjection::elasticsearchResponse()`.
+The [Elasticsearch PHP client](https://www.elastic.co/docs/reference/elasticsearch/clients/php/connecting)
+stays in the application. The projection accepts arrays and needs no client dependency.
+
+~~~php
+use ChamberOrchestra\ViewBundle\Serializer\JsonRowProjection;
+
+// $params already includes the tenant, access filters and page size.
+$params['body']['_source'] = ['title', 'brand.name', 'active'];
+$params['body']['fields'] = ['price_cents'];
+$page = $client->search($params)->asArray();
+
+$projection = new JsonRowProjection([
+    'id' => 'string',
+    'title' => 'string',
+    'brand' => '?string',
+    'price' => 'int',
+    'active' => 'bool',
+    'score' => '?float',
+]);
+
+return $projection->elasticsearchResponse($page, [
+    'id' => ['_id'],
+    'brand' => ['_source', 'brand', 'name'],
+    'price' => ['fields', 'price_cents'],
+    'score' => ['_score'],
+]);
+~~~
+
+- Output is a JSON object with a single `data` list in hit order. Duplicate hits stay in the list. Read totals, aggregations and `sort` values from the original page for pagination.
+- Each alias defaults to a literal key under `_source`. Use separate segments for nested properties. A dotted segment such as `price.raw` is a single key. Only explicitly mapped `_id` and `_score` select hit metadata.
+- [Elasticsearch fields](https://www.elastic.co/docs/reference/elasticsearch/rest-apis/retrieve-selected-fields) must contain one value per selected field. Empty and multi-value arrays fail. Missing or null values are omitted for nullable aliases. Required values and PHP scalar types are checked without coercion.
+- Invalid mappings raise `InvalidArgumentException`. A timeout, failed shard, malformed page or invalid value raises `UnexpectedValueException`. Encoding errors raise `JsonException`. The method returns a complete response or throws.
+- Keep the schema and mapping in trusted application code. Enforce authorization in the search query. Direct JSON bypasses serializer groups, normalizers and redaction. Source filtering reduces the payload but does not grant access.
+
+The native helper in the matching development extension reads selected values directly
+from decoded hits into one JSON buffer. With version 0.4.0 or without an extension,
+PHP selects the fields and uses the existing row encoder. Set the page size in
+Elasticsearch. The projection never truncates the result at 100 hits.
+
+Run `php -d opcache.enable_cli=1 -d opcache.jit=off benchmark/ElasticsearchProfile.php`
+with and without the matching extension. The script verifies identical bytes and
+compares manual extraction with direct projection for 20, 50, 100 and 500 hits.
+It reports elapsed microseconds and extra PHP peak bytes, with JSON decoding
+measured separately from projection of an already decoded page. It excludes
+network time and Elasticsearch query execution.
+
+Local medians from 33 paired samples on PHP 8.6.0, Apple Silicon, CLI OPcache on
+and JIT off, using the same native row encoder for the manual baseline. The
+six-field fixture includes a nested brand, a singleton price and optional score.
+The memory column compares additional PHP peak allocation for decoded inputs.
+
+| Hits | Manual rows | Direct hits | Extra peak bytes, manual → direct | Time saved including decoding |
+| ---: | ---: | ---: | ---: | ---: |
+| 20 | 7.13 µs | 6.18 µs | 14,384 → 7,840 | 3.3% |
+| 50 | 14.70 µs | 11.41 µs | 30,400 → 11,936 | 4.6% |
+| 100 | 28.62 µs | 21.46 µs | 58,672 → 20,128 | 5.5% |
+
 ## Key Features
 
 - **Typed view models** — define JSON response structures as PHP classes with typed properties

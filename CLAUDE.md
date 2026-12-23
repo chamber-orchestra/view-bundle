@@ -90,13 +90,15 @@ Two cache warmers pre-compute reflection data at deploy time, writing exported P
 - Keep the standard View pipeline when output depends on serializer callbacks, authorization or custom getters. Review every public field before opting into `NativeScalarViewInterface`.
 - For flat authorized results use `src/Serializer/JsonRowProjection.php`. Preserve alias order, scalar types, null omission and JSON escaping. Use a fresh statement for `pdoResponse()`. Close it on every exit and never replay a partially read result.
 - The default reads the complete result. Only an explicit positive `maxRows` enables an overflow guard. Use 20, 50 and 100 rows for profiling and check 101, 128, 129 and 1000 for completeness. Keep SQL pagination and tenant filters in the caller.
-- Build the stable 0.4.0 extension separately for PHP 8.5 and 8.6. Keep JSON state handling in `view_json.h`. PHP 8.5 exposes an error code and PHP 8.6 exposes a details struct. Run PHPT 019 on both versions and preserve the complete state when a native helper declines.
+- Build the development extension separately for PHP 8.5 and 8.6. Keep JSON state handling in `view_json.h`. PHP 8.5 exposes an error code and PHP 8.6 exposes a details struct. Run PHPT 019 on both versions and preserve the complete state when a native helper declines.
 - On PHP 8.5.0–8.5.11 keep cursor handling in PHP. The PDO statement guard `in_param_event` is available from 8.5.12. PHPT 018 checks that a declined cursor remains unread.
 - Keep `ext/chamger_orchestra_view` synchronized with the standalone [PIE source repository](https://github.com/chamber-orchestra/chamger-orchestra-view). Verify the C version, both package.xml versions and stability, installation instructions and release tag together. Test a clean PIE installation on PHP 8.5 and 8.6. Direct PDO requires 8.5.12 or later and PDO headers.
+- Keep search mappings server-defined. `JsonRowProjection::elasticsearchResponse()` accepts decoded pages. Keep literal keys distinct from nested paths, skip undeclared fields and reject ambiguous `fields` arrays. Preserve hit order, missing nullable values and all-or-nothing errors. Do not change the exact row shape required for Doctrine.
+- Exercise `ElasticsearchProjectionTest` with no module, 0.4.0 and the matching module. Run PHPT 020 for native behavior and JSON error state. Use `benchmark/ElasticsearchProfile.php` to compare against hand-selected rows with the same native encoder, including runs with decoding.
 - Detect each native helper separately. The 0.3.0 module lacks the PDO helper. Compare output with plain PHP, an older module and the current build. Run the [extension tests](ext/chamger_orchestra_view/README.md#build-and-test) after C changes.
 
 ```sh
-vendor/bin/phpunit --filter 'PdoProjectionTest|JsonRowProjectionTest|NativeProjectionTest|ProjectedCollectionTest'
+vendor/bin/phpunit --filter 'PdoProjectionTest|ElasticsearchProjectionTest|JsonRowProjectionTest|NativeProjectionTest|ProjectedCollectionTest'
 ```
 
 For timings, use the [list response comparison](README.md#choosing-a-list-response) and separate PHP peak memory from driver buffering and HTTP latency.

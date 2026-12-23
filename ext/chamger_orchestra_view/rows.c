@@ -150,6 +150,158 @@ done:
     RETURN_STR(buf.s);
 }
 
+/* All paths are validated before reading hits. They borrow their segments from
+ * the argument array for this call only. Never invoke objects or callbacks. */
+typedef enum { HIT_META, HIT_SOURCE, HIT_FIELDS, HIT_NESTED } hit_kind;
+typedef struct {
+    hit_kind kind;
+    zend_string *key;
+    HashTable *nested;
+} hit_selector;
+
+static bool search_path(HashTable *path, hit_selector *selector)
+{
+    uint32_t length = zend_hash_num_elements(path);
+    if (!length || !zend_array_is_list(path)) {
+        return false;
+    }
+    zval *part;
+    ZEND_HASH_FOREACH_VAL(path, part) {
+        if (Z_TYPE_P(part) != IS_STRING || !Z_STRLEN_P(part)) {
+            return false;
+        }
+    } ZEND_HASH_FOREACH_END();
+    zend_string *root = Z_STR_P(zend_hash_index_find(path, 0));
+    if (length == 1) {
+        selector->kind = HIT_META;
+        selector->key = root;
+        return zend_string_equals_literal(root, "_id") || zend_string_equals_literal(root, "_score");
+    }
+    selector->key = Z_STR_P(zend_hash_index_find(path, 1));
+    if (zend_string_equals_literal(root, "fields")) {
+        selector->kind = HIT_FIELDS;
+        return length == 2;
+    }
+    selector->kind = length == 2 ? HIT_SOURCE : HIT_NESTED;
+    selector->nested = path;
+    return zend_string_equals_literal(root, "_source");
+}
+
+PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch)
+{
+    HashTable *hits, *schema, *paths;
+    ZEND_PARSE_PARAMETERS_START(3, 3)
+        Z_PARAM_ARRAY_HT(hits)
+        Z_PARAM_ARRAY_HT(schema)
+        Z_PARAM_ARRAY_HT(paths)
+    ZEND_PARSE_PARAMETERS_END();
+
+    uint32_t width = zend_hash_num_elements(schema);
+    if (!zend_hash_num_elements(hits) || !zend_array_is_list(hits) || !width
+        || width > CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS || zend_hash_num_elements(paths) != width) {
+        RETURN_NULL();
+    }
+
+    row_field fields[CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS];
+    hit_selector selectors[CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS];
+    smart_str buf = {0};
+    uint32_t count = 0;
+    bool success = false, first = true;
+    view_json_state saved = VIEW_JSON_STATE;
+    view_clear_json_error();
+    if (!prepare_fields(schema, fields, &count)) {
+        goto done;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        zval *path = zend_hash_find(paths, fields[i].name);
+        if (!path || Z_TYPE_P(path) != IS_ARRAY || !search_path(Z_ARRVAL_P(path), &selectors[i])) {
+            goto done;
+        }
+    }
+
+    smart_str_appends(&buf, "{\"data\":[");
+    zval *hit;
+    ZEND_HASH_FOREACH_VAL(hits, hit) {
+        if (Z_TYPE_P(hit) != IS_ARRAY) {
+            goto done;
+        }
+        if (!first) {
+            smart_str_appendc(&buf, ',');
+        }
+        first = false;
+        bool empty = true;
+        HashTable *document = Z_ARRVAL_P(hit);
+        zval *source = zend_hash_str_find(document, ZEND_STRL("_source"));
+        zval *stored = zend_hash_str_find(document, ZEND_STRL("fields"));
+        for (uint32_t i = 0; i < count; ++i) {
+            const row_field *field = &fields[i];
+            const hit_selector *selector = &selectors[i];
+            zval *value;
+            if (selector->kind == HIT_META) {
+                value = zend_hash_find(document, selector->key);
+            } else {
+                zval *parent = selector->kind == HIT_FIELDS ? stored : source;
+                if (!parent || Z_TYPE_P(parent) == IS_NULL) {
+                    value = NULL;
+                } else {
+                    if (Z_TYPE_P(parent) != IS_ARRAY) {
+                        goto done;
+                    }
+                    value = zend_symtable_find(Z_ARRVAL_P(parent), selector->key);
+                }
+                if (selector->kind == HIT_NESTED) {
+                    HashTable *path = selector->nested;
+                    for (uint32_t j = 2; j < zend_hash_num_elements(path) && value && Z_TYPE_P(value) != IS_NULL; ++j) {
+                        if (Z_TYPE_P(value) != IS_ARRAY) {
+                            goto done;
+                        }
+                        zend_string *part = Z_STR_P(zend_hash_index_find(path, j));
+                        value = zend_symtable_find(Z_ARRVAL_P(value), part);
+                    }
+                }
+            }
+            if (selector->kind == HIT_FIELDS && value && Z_TYPE_P(value) != IS_NULL) {
+                if (Z_TYPE_P(value) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(value)) != 1
+                    || !(value = zend_hash_index_find(Z_ARRVAL_P(value), 0))) {
+                    goto done;
+                }
+            }
+            if (!value || Z_TYPE_P(value) == IS_NULL) {
+                if (!(field->mask & MAY_BE_NULL)) {
+                    goto done;
+                }
+                continue;
+            }
+            if (Z_TYPE_P(value) > IS_STRING || !(field->mask & (1u << Z_TYPE_P(value)))) {
+                goto done;
+            }
+            view_append_key(&buf, field->key, empty);
+            empty = false;
+            if (!view_append_scalar(&buf, value)) {
+                goto done;
+            }
+        }
+        if (empty) {
+            smart_str_appends(&buf, "[]");
+        } else {
+            smart_str_appendc(&buf, '}');
+        }
+    } ZEND_HASH_FOREACH_END();
+    smart_str_appends(&buf, "]}");
+    success = VIEW_JSON_ERROR == PHP_JSON_ERROR_NONE;
+done:
+    VIEW_JSON_STATE = saved;
+    for (uint32_t i = 0; i < count; ++i) {
+        zend_string_release(fields[i].key);
+    }
+    if (!success) {
+        smart_str_free(&buf);
+        RETURN_NULL();
+    }
+    smart_str_0(&buf);
+    RETURN_STR(buf.s);
+}
+
 #ifdef VIEW_WITH_PDO
 
 /* PDO exposes the described aliases on pdo_stmt_t. If the driver

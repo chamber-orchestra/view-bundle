@@ -1,13 +1,13 @@
-# chamger_orchestra_view 0.4.0
+# chamger_orchestra_view
 
-Stable optional PHP extension for [ViewBundle](https://github.com/chamber-orchestra/view-bundle/tree/8.2).
+Optional PHP extension for [ViewBundle](https://github.com/chamber-orchestra/view-bundle/tree/8.2).
 It accelerates binding, projection, flat rows and streaming JSON on PHP 8.5 and 8.6.
 The bundle also works without the module. Loading the module enables eligible
 bindings. Direct JSON for View objects requires an explicit opt-in.
 
 ## Installation
 
-Use ViewBundle 8.2.3 or later in the 8.2 series for the complete integration.
+The stable PIE release 0.4.0 works with ViewBundle 8.2.3. For the new Elasticsearch helper, build this checkout and use the matching ViewBundle branch.
 Install the bundle with Composer in the application and the extension with PIE
 in each target runtime.
 
@@ -83,6 +83,21 @@ rows use exact keys. The native encoder rejects mismatches, references and
 invalid values before returning any fragment. PHP handles declined batches and
 reports errors. No cursor, database connection or row survives the call.
 
+## Elasticsearch hits in the development build
+
+The new `chamger_orchestra_view_try_elasticsearch` helper consumes a list of
+decoded `hits.hits` entries, a scalar schema and validated paths. Use
+`JsonRowProjection::elasticsearchResponse()` in the matching bundle. Pass
+the complete decoded response to that method. Keep search authorization in
+the caller and map public fields explicitly.
+
+The encoder selects nested `_source` keys, `_id`, `_score` and singleton
+`fields` values without creating a row array or a View per hit. Schema order
+controls output. More than 128 fields, references and invalid values decline
+the entire call so PHP can validate the page. Input arrays and the JSON error
+state remain intact. No Elasticsearch client or FFI dependency is required.
+The published 0.4.0 module uses the bundle's PHP selection path.
+
 ## PDO pages
 
 ViewBundle's `JsonRowProjection::pdoResponse()` reads the full result by default
@@ -118,7 +133,7 @@ cp -R *.c *.h config.m4 tests "$build/"
 php -d "extension=$build/modules/chamger_orchestra_view.so" --ri chamger_orchestra_view
 ```
 
-Check that all 19 tests pass with no skips. The PDO test needs PDO SQLite enabled in the CLI.
+Check that all 20 tests pass with no skips. The PDO test needs PDO SQLite enabled in the CLI.
 The CLI flag applies only to the selected process. Omit it to compare the
 fallback. Never load a module built for a different PHP module API, architecture
 or thread-safety mode. Use an isolated worker pool to compare representative

@@ -48,6 +48,100 @@ final readonly class JsonRowProjection
         return JsonResponse::fromJsonString([] === $rows ? '{"data":[]}' : $this->encode($rows, $numeric, true, true));
     }
 
+    /**
+     * Project a decoded Elasticsearch search response. Unmapped aliases read
+     * literal keys under _source. Every path is trusted application configuration.
+     *
+     * @param array<mixed>            $result
+     * @param array<array-key, mixed> $paths  Output alias to a list of exact path segments
+     */
+    public function elasticsearchResponse(array $result, array $paths = []): JsonResponse
+    {
+        $shards = $result['_shards'] ?? [];
+        if (isset($result['error']) || ($result['timed_out'] ?? false) || !\is_array($shards) || ($shards['failed'] ?? 0)
+            || !\is_array($result['hits'] ?? null) || !\is_array($hits = $result['hits']['hits'] ?? null) || !\array_is_list($hits)) {
+            throw new \UnexpectedValueException('Expected a complete Elasticsearch search page.');
+        }
+
+        $selectors = $this->elasticsearchPaths($paths);
+        if ([] === $hits) {
+            return JsonResponse::fromJsonString('{"data":[]}');
+        }
+        if (\extension_loaded('chamger_orchestra_view') && \function_exists('chamger_orchestra_view_try_elasticsearch')) {
+            /** @var string|null $body */
+            $body = \chamger_orchestra_view_try_elasticsearch($hits, $this->fields, $selectors);
+            if (null !== $body) {
+                return JsonResponse::fromJsonString($body);
+            }
+        }
+
+        $rows = [];
+        foreach ($hits as $hit) {
+            if (!\is_array($hit)) {
+                throw new \UnexpectedValueException('Expected an Elasticsearch hit.');
+            }
+            $row = [];
+            foreach ($selectors as $name => $path) {
+                $value = $hit;
+                foreach ($path as $part) {
+                    if (null === $value) {
+                        break;
+                    }
+                    if (!\is_array($value)) {
+                        throw new \UnexpectedValueException('Invalid Elasticsearch field path.');
+                    }
+                    $value = $value[$part] ?? null;
+                }
+                if ('fields' === $path[0] && null !== $value) {
+                    if (!\is_array($value) || !\array_is_list($value) || 1 !== \count($value)) {
+                        throw new \UnexpectedValueException('Expected a single Elasticsearch field value.');
+                    }
+                    $value = $value[0];
+                }
+                $row[$name] = $value;
+            }
+            $rows[] = $row;
+        }
+
+        return $this->response($rows);
+    }
+
+    /**
+     * @param array<array-key, mixed> $paths
+     *
+     * @return array<string, non-empty-list<non-empty-string>>
+     */
+    private function elasticsearchPaths(array $paths): array
+    {
+        $selectors = [];
+        foreach ($paths as $name => $path) {
+            if (!\is_string($name) || !isset($this->fields[$name]) || !\is_array($path) || !\array_is_list($path)) {
+                throw new \InvalidArgumentException('Invalid Elasticsearch field mapping.');
+            }
+            $segments = [];
+            foreach ($path as $part) {
+                if (!\is_string($part) || '' === $part) {
+                    throw new \InvalidArgumentException('Expected non-empty Elasticsearch path segments.');
+                }
+                $segments[] = $part;
+            }
+            if ([] === $segments || !match ($segments[0]) {
+                '_id', '_score' => 1 === \count($segments),
+                '_source' => \count($segments) >= 2,
+                'fields' => 2 === \count($segments),
+                default => false,
+            }) {
+                throw new \InvalidArgumentException('Unsupported Elasticsearch field path.');
+            }
+            $selectors[$name] = $segments;
+        }
+        foreach ($this->fields as $name => $_) {
+            $selectors[$name] ??= ['_source', $name];
+        }
+
+        return $selectors;
+    }
+
     /** Consume and close an executed, dedicated statement, including on failure. */
     public function pdoResponse(\PDOStatement $statement, ?int $maxRows = null): JsonResponse
     {
