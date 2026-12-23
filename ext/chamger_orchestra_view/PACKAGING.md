@@ -11,6 +11,9 @@ names when loading or checking the module.
 Run `pie install chamber-orchestra/chamger-orchestra-view:0.5.0` for PHP 8.5 or 8.6.
 See the [installation instructions](README.md#installation) for verification and INI settings.
 
+This checkout builds 0.6.0dev for local testing of the cursor page helper.
+The development suffix is part of the local version and archive filename.
+
 ## Local PIE installation
 
 Install [PIE](https://php.github.io/pie/) and run the following from a
@@ -43,7 +46,7 @@ pecl package package.xml
 ```
 
 To install a verified local archive in a dedicated PHP 8.5 or 8.6 environment, run
-`pecl install --offline ./chamger_orchestra_view-0.5.0.tgz`. Enable the
+`pecl install --offline ./chamger_orchestra_view-0.6.0dev.tgz`. Enable the
 module only once. Check the PHP module version before starting workers.
 
 ## PIE distribution

@@ -49,6 +49,18 @@ final readonly class JsonRowProjection
     }
 
     /**
+     * Validated input for PaginationBundle's optional single-pass projection.
+     *
+     * @param array<array-key,mixed> $paths
+     *
+     * @return array{array<string,string>,array<string,non-empty-list<non-empty-string>>}
+     */
+    public function elasticsearchPlan(array $paths = []): array
+    {
+        return [$this->fields, $this->elasticsearchPaths($paths)];
+    }
+
+    /**
      * Project a raw or decoded Elasticsearch search response. Unmapped aliases read
      * literal keys under _source. Every path is trusted application configuration.
      *

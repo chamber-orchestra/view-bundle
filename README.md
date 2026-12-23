@@ -237,6 +237,17 @@ When the application also needs search metadata or a cursor, replace the
 return statement above with the following code. Keep the same raw string
 and project **before** reading from the page.
 
+
+With the matching PaginationBundle development branch, supply
+`projection: $projection->elasticsearchPlan($paths)` to `ElasticsearchSearch`.
+Use `asString()`, `raw_json: true` and `single_pass: true`. The optional
+`chamger_orchestra_view` 0.6.0dev extension reads cursor boundaries and
+projects the visible page in one pass. Pass a non-null `$result->projectedJson`
+to `JsonResponse::fromJsonString()`. Otherwise call
+`$projection->elasticsearchResponse($result->viewSource(), $paths)` before
+iterating. Use the same trusted fields and paths for both. Never send the raw
+search response or private PIT state to clients.
+
 ~~~php
 use ChamberOrchestra\ViewBundle\Serializer\ElasticsearchPage;
 

@@ -9,7 +9,7 @@
 #define ES_NODES 256
 #define ES_DEPTH 32
 
-typedef enum { ES_IGNORE, ES_OBJECT, ES_LIST, ES_VALUE, ES_SINGLE, ES_FALSE, ES_ZERO, ES_NULL } es_kind;
+typedef enum { ES_IGNORE, ES_OBJECT, ES_LIST, ES_VALUE, ES_SINGLE, ES_FALSE, ES_ZERO, ES_NULL, ES_SORT } es_kind;
 typedef struct es_node {
     const char *key;
     size_t length;
@@ -20,9 +20,17 @@ typedef struct es_node {
 } es_node;
 
 typedef struct {
+    const char *data;
+    size_t len;
+} es_slice;
+
+typedef struct {
     const char *start, *p, *end, *list;
     size_t list_len;
-    es_node *nodes, row;
+    es_node *nodes, row, lookahead;
+    zend_long limit, hits;
+    bool reverse;
+    es_slice sort, first, last, extra;
     zval index;
     uint32_t used, fixed, count, capacity;
     row_field *fields;
@@ -60,7 +68,14 @@ static bool es_plan(es_reader *r, HashTable *paths)
     es_add(r, root, ZEND_STRL("error"), ES_NULL);
     es_node *shards = es_add(r, root, ZEND_STRL("_shards"), ES_OBJECT);
     es_add(r, shards, ZEND_STRL("failed"), ES_ZERO);
+    if (r->limit) {
+        es_add(r, root, ZEND_STRL("terminated_early"), ES_FALSE);
+    }
     r->fixed = r->used;
+    if (r->limit) {
+        /* Lookahead needs the raw sort tuple but never projects a field. */
+        r->lookahead.child = es_add(r, &r->row, ZEND_STRL("sort"), ES_SORT);
+    }
     for (uint32_t i = 0; i < r->count; ++i) {
         zval *path = zend_hash_find(paths, r->fields[i].name);
         hit_selector selector;
@@ -267,6 +282,17 @@ static bool es_write_row(es_reader *r)
     return true;
 }
 
+/* Reverse each projected row as it is written, then reverse the data
+ * range once. No input is mutated and no second output buffer is needed. */
+static void es_reverse_bytes(char *s, size_t len)
+{
+    for (size_t i = 0; i < len / 2; ++i) {
+        char c = s[i];
+        s[i] = s[len - 1 - i];
+        s[len - 1 - i] = c;
+    }
+}
+
 static bool es_list(es_reader *r, bool hits, unsigned depth)
 {
     es_ws(r);
@@ -275,19 +301,42 @@ static bool es_list(es_reader *r, bool hits, unsigned depth)
     }
     for (;;) {
         if (hits) {
+            if (r->limit && r->hits > r->limit) {
+                return false;
+            }
+            bool extra = r->limit && r->hits == r->limit;
             for (uint32_t i = r->fixed; i < r->used; ++i) {
                 r->nodes[i].seen = false;
             }
             es_ws(r);
             const char *begin = r->p;
-            if (!es_take(r, '{') || !es_object(r, &r->row, depth + 1) || !es_write_row(r)) {
+            r->sort = (es_slice){0};
+            if (!es_take(r, '{') || !es_object(r, extra ? &r->lookahead : &r->row, depth + 1)) {
                 return false;
+            }
+            if (extra) {
+                r->extra = r->sort;
+            } else {
+                if (r->hits) {
+                    smart_str_appendc(&r->output, ',');
+                } else {
+                    r->first = r->sort;
+                }
+                r->last = r->sort;
+                size_t pos = ZSTR_LEN(r->output.s);
+                if (!es_write_row(r)) {
+                    return false;
+                }
+                if (r->reverse) {
+                    es_reverse_bytes(ZSTR_VAL(r->output.s) + pos, ZSTR_LEN(r->output.s) - pos);
+                }
+                es_clear_row(r);
             }
             if (!Z_ISUNDEF(r->index)) {
                 add_next_index_long(&r->index, begin - r->start);
                 add_next_index_long(&r->index, r->p - begin);
             }
-            es_clear_row(r);
+            ++r->hits;
         } else if (!es_read(r, NULL, depth + 1)) {
             return false;
         }
@@ -295,10 +344,28 @@ static bool es_list(es_reader *r, bool hits, unsigned depth)
         if (!es_take(r, ',')) {
             return es_take(r, ']');
         }
-        if (hits) {
-            smart_str_appendc(&r->output, ',');
-        }
     }
+}
+
+static bool es_sort(es_reader *r, unsigned depth)
+{
+    const char *begin = r->p;
+    if (!es_take(r, '[')) {
+        return false;
+    }
+    do {
+        es_ws(r);
+        if (r->p == r->end || *r->p == '{' || *r->p == '[' || !es_read(r, NULL, depth + 1)) {
+            return false;
+        }
+        es_ws(r);
+    } while (es_take(r, ','));
+    if (!es_take(r, ']')) {
+        return false;
+    }
+    /* Keep the exact token, including unsigned_long values above PHP_INT_MAX. */
+    r->sort = (es_slice){begin, r->p - begin};
+    return true;
 }
 
 static bool es_read(es_reader *r, es_node *node, unsigned depth)
@@ -308,6 +375,9 @@ static bool es_read(es_reader *r, es_node *node, unsigned depth)
         return false;
     }
     es_kind kind = node ? node->kind : ES_IGNORE;
+    if (kind == ES_SORT) {
+        return es_sort(r, depth);
+    }
     if (kind == ES_LIST) {
         r->list = r->p;
         if (!es_take(r, '[') || !es_list(r, true, depth)) {
@@ -363,18 +433,18 @@ static bool es_read(es_reader *r, es_node *node, unsigned depth)
     }
 }
 
-PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json)
+static void es_append_slice(zval *result, es_slice slice)
 {
-    zend_string *raw;
-    HashTable *schema, *paths;
-    bool index_hits = false;
-    ZEND_PARSE_PARAMETERS_START(3, 4)
-        Z_PARAM_STR(raw)
-        Z_PARAM_ARRAY_HT(schema)
-        Z_PARAM_ARRAY_HT(paths)
-        Z_PARAM_OPTIONAL
-        Z_PARAM_BOOL(index_hits)
-    ZEND_PARSE_PARAMETERS_END();
+    if (slice.data) {
+        add_next_index_stringl(result, slice.data, slice.len);
+    } else {
+        add_next_index_null(result);
+    }
+}
+
+static void es_project(zval *return_value, zend_string *raw, HashTable *schema, HashTable *paths,
+                       bool index_hits, zend_long limit, bool reverse)
+{
     uint32_t width = zend_hash_num_elements(schema);
     if (!width || width > CHAMGER_ORCHESTRA_VIEW_MAX_FIELDS || zend_hash_num_elements(paths) != width) {
         RETURN_NULL();
@@ -383,9 +453,10 @@ PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json)
     view_clear_json_error();
     es_reader reader = {0}, *r = &reader;
     r->start = r->p = ZSTR_VAL(raw);
-    /* Seven fixed entries plus at most one node per segment. Never reserve
-     * the full 128-column plan for a typical small search page. */
-    r->capacity = 7;
+    r->limit = limit;
+    r->reverse = reverse;
+    /* Seven base nodes, two additional page nodes and at most one per segment. */
+    r->capacity = limit ? 9 : 7;
     zval *path;
     ZEND_HASH_FOREACH_VAL(paths, path) {
         if (Z_TYPE_P(path) == IS_ARRAY) {
@@ -400,13 +471,17 @@ PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json)
     }
     r->end = r->p + ZSTR_LEN(raw);
     smart_str_appends(&r->output, "{\"data\":[");
+    size_t body_start = ZSTR_LEN(r->output.s);
     if (prepare_fields(schema, r->fields, &r->count) && es_plan(r, paths)
         && es_read(r, &r->nodes[0], 1) && r->list && VIEW_JSON_ERROR == PHP_JSON_ERROR_NONE) {
         es_ws(r);
         if (r->p == r->end) {
+            if (reverse) {
+                es_reverse_bytes(ZSTR_VAL(r->output.s) + body_start, ZSTR_LEN(r->output.s) - body_start);
+            }
             smart_str_appends(&r->output, "]}");
             smart_str_0(&r->output);
-            array_init_size(return_value, 3);
+            array_init_size(return_value, limit ? 7 : (index_hits ? 4 : 3));
             add_next_index_str(return_value, r->output.s);
             r->output.s = NULL;
             add_next_index_long(return_value, r->list - ZSTR_VAL(raw));
@@ -414,6 +489,11 @@ PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json)
             if (index_hits) {
                 add_next_index_zval(return_value, &r->index);
                 ZVAL_UNDEF(&r->index);
+            }
+            if (limit) {
+                es_append_slice(return_value, r->first);
+                es_append_slice(return_value, r->last);
+                es_append_slice(return_value, r->extra);
             }
         }
     }
@@ -427,5 +507,39 @@ PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json)
     efree(r->nodes);
     efree(r->fields);
     efree(r->values);
+}
+
+PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_json)
+{
+    zend_string *raw;
+    HashTable *schema, *paths;
+    bool index_hits = false;
+    ZEND_PARSE_PARAMETERS_START(3, 4)
+        Z_PARAM_STR(raw)
+        Z_PARAM_ARRAY_HT(schema)
+        Z_PARAM_ARRAY_HT(paths)
+        Z_PARAM_OPTIONAL
+        Z_PARAM_BOOL(index_hits)
+    ZEND_PARSE_PARAMETERS_END();
+    es_project(return_value, raw, schema, paths, index_hits, 0, false);
+}
+
+PHP_FUNCTION(chamger_orchestra_view_try_elasticsearch_page)
+{
+    zend_string *raw;
+    HashTable *schema, *paths;
+    zend_long limit;
+    bool reverse;
+    ZEND_PARSE_PARAMETERS_START(5, 5)
+        Z_PARAM_STR(raw)
+        Z_PARAM_ARRAY_HT(schema)
+        Z_PARAM_ARRAY_HT(paths)
+        Z_PARAM_LONG(limit)
+        Z_PARAM_BOOL(reverse)
+    ZEND_PARSE_PARAMETERS_END();
+    if (limit < 1) {
+        RETURN_NULL();
+    }
+    es_project(return_value, raw, schema, paths, true, limit, reverse);
 }
 #endif

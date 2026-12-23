@@ -103,6 +103,28 @@ to the bundle. `chamger_orchestra_view_try_elasticsearch` handles decoded
 hits. Both paths preserve JSON error state. No client dependency or FFI
 is required. Module 0.4.0 uses the bundle's PHP selection path.
 
+### Cursor pages in 0.6.0dev
+
+Build this checkout to test the optional page helper. The released 0.5.0
+module continues to support regular projections. The private
+`chamger_orchestra_view_try_elasticsearch_page` entry point accepts the
+original JSON, field schema, validated selectors, a positive limit and a
+reverse flag. It validates the document while projecting at most the limit
+of visible hits. One additional hit may be used to detect the next page.
+For backward navigation the helper restores display order in the output.
+
+The result contains the projected JSON, the start and length of the original
+hit array, the flat offset and length pairs for all hits, then the exact JSON
+sort arrays for the first hit, last visible hit and extra hit in incoming order.
+A missing tuple is null. Decode sort arrays with `JSON_BIGINT_AS_STRING` to
+preserve unsigned integer keys. Never send the index, cursors or original
+response to a client as part of the projection. Only the schema-selected
+JSON body is intended for display.
+
+Unsupported shapes, incomplete responses and more than one extra hit return
+null. Callers must validate the response on the fallback path as well.
+Use the bundle API to handle fallback, check tuple arity and sign cursors.
+
 ## PDO pages
 
 ViewBundle's `JsonRowProjection::pdoResponse()` reads the full result by default

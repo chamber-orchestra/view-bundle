@@ -16,15 +16,15 @@
     </lead>
     <date>2026-12-23</date>
     <version>
-        <release>0.5.0</release>
-        <api>0.5.0</api>
+        <release>0.6.0dev</release>
+        <api>0.6.0dev</api>
     </version>
     <stability>
-        <release>stable</release>
-        <api>stable</api>
+        <release>devel</release>
+        <api>devel</api>
     </stability>
     <license uri="https://opensource.org/license/mit">MIT</license>
-    <notes>Add direct scalar projection from raw and decoded Elasticsearch search responses.</notes>
+    <notes>Project a bounded Elasticsearch page and capture exact cursor tuples in one scan, including reverse pagination.</notes>
     <contents>
         <dir name="/">
             <file name="LICENSE" role="doc" />
@@ -60,6 +60,7 @@
                 <file name="017-rows.phpt" role="test" />
                 <file name="018-pdo.phpt" role="test" />
                 <file name="019-json-state.phpt" role="test" />
+                <file name="022-elasticsearch-page.phpt" role="test" />
                 <file name="021-elasticsearch-json.phpt" role="test" />
                 <file name="020-elasticsearch.phpt" role="test" />
             </dir>

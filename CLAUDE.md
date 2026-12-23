@@ -109,6 +109,17 @@ use `pie install chamber-orchestra/chamger-orchestra-view:0.5.0` in the target r
 Import both classes from `ChamberOrchestra\ViewBundle\Serializer`.
 Keep tenant and permission filters, sorting and page size in the query.
 
+With the matching PaginationBundle development branch, supply
+`projection: $projection->elasticsearchPlan($paths)` to `ElasticsearchSearch`.
+Use `asString()`, `raw_json: true` and `single_pass: true`. The optional
+`chamger_orchestra_view` 0.6.0dev extension reads cursor boundaries and
+projects the visible page in one pass. Pass a non-null `$result->projectedJson`
+to `JsonResponse::fromJsonString()`. Otherwise call
+`$projection->elasticsearchResponse($result->viewSource(), $paths)` before
+iterating. Use the same trusted fields and paths for both. Never send the raw
+search response or private PIT state to clients.
+
+
 ~~~php
 $projection = new JsonRowProjection(['id' => 'string', 'title' => 'string']);
 $paths = ['id' => ['_id']];
