@@ -13,15 +13,18 @@ A Symfony bundle that provides a **typed view layer for JSON API responses**. De
 
 Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
 
-## 8.2.3 — Projection and JSON responses
+## 8.2.4 — Elasticsearch search pages
 
-List endpoints can project authorized Doctrine rows or a dedicated PDO statement directly to JSON. Apply pagination in SQL. The PDO path consumes the statement and returns every row unless given an explicit limit. The optional native extension supports PHP 8.5 and 8.6. Direct native PDO reads on 8.5 require 8.5.12 or later.
+Project raw Elasticsearch JSON or decoded hits with `JsonRowProjection`. Use
+`ElasticsearchPage` for totals, aggregations and individual documents. See
+[examples and benchmarks](#elasticsearch-search-pages). The PHP fallback
+works without the optional extension.
 
-[Changes since v8.2.2](https://github.com/chamber-orchestra/view-bundle/compare/v8.2.2...v8.2.3)
+[Changes since v8.2.3](https://github.com/chamber-orchestra/view-bundle/compare/v8.2.3...v8.2.4)
 
 ## Optional native binding and JSON
 
-The [stable 0.4.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view/releases/tag/v0.4.0)
+The [stable 0.5.0 extension](https://github.com/chamber-orchestra/chamger-orchestra-view/releases/tag/v0.5.0)
 supports PHP 8.5 and 8.6. It is optional. Standard Composer installations use
 the PHP implementation. Loading the extension enables eligible batch bindings.
 
@@ -34,12 +37,12 @@ same environment as the PHP process that serves the application.
 ```sh
 php -v
 php-config --version
-pie install chamber-orchestra/chamger-orchestra-view:0.4.0
+pie install chamber-orchestra/chamger-orchestra-view:0.5.0
 php --ri chamger_orchestra_view
 php -r 'echo phpversion("chamger_orchestra_view") ?: "not loaded", PHP_EOL;'
 ```
 
-The last command should print `0.4.0`. The spelling **chamger** is intentional
+The last command should print `0.5.0`. The spelling **chamger** is intentional
 in the [PIE package](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
 and the PHP module. The Symfony configuration key remains `chamber_orchestra_view`.
 
@@ -193,9 +196,8 @@ all tenant, authorization and soft-delete constraints that ORM filters supply.
 
 ### Elasticsearch search pages
 
-Use the **matching development checkout** of ViewBundle for this API.
-The published ViewBundle 8.2.3 lacks it. The matching development build of
-`chamger_orchestra_view` accelerates raw JSON and decoded hits on PHP 8.5 and 8.6.
+Install ViewBundle with `composer require 'chamber-orchestra/view-bundle:^8.2.4'`.
+[Extension 0.5.0](#install-with-pie) accelerates raw JSON and decoded hits on PHP 8.5 and 8.6.
 With module 0.4.0 or no module, the same bundle API falls back to PHP.
 
 For a flat list endpoint, pass the complete JSON response from the

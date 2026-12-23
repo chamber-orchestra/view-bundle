@@ -7,12 +7,12 @@ bindings. Direct JSON for View objects requires an explicit opt-in.
 
 ## Installation
 
-The stable PIE release 0.4.0 works with ViewBundle 8.2.3. For the new Elasticsearch helper, build this checkout and use the matching ViewBundle branch.
+Use stable PIE release 0.5.0 with ViewBundle 8.2.4 or later for Elasticsearch projection.
 Install the bundle with Composer in the application and the extension with PIE
 in each target runtime.
 
 ```sh
-composer require 'chamber-orchestra/view-bundle:^8.2.3'
+composer require 'chamber-orchestra/view-bundle:^8.2.4'
 ```
 
 ### Install with PIE
@@ -24,12 +24,12 @@ same environment as the PHP process that serves the application.
 ```sh
 php -v
 php-config --version
-pie install chamber-orchestra/chamger-orchestra-view:0.4.0
+pie install chamber-orchestra/chamger-orchestra-view:0.5.0
 php --ri chamger_orchestra_view
 php -r 'echo phpversion("chamger_orchestra_view") ?: "not loaded", PHP_EOL;'
 ```
 
-The last command should print `0.4.0`. The spelling **chamger** is intentional
+The last command should print `0.5.0`. The spelling **chamger** is intentional
 in the [PIE package](https://packagist.org/packages/chamber-orchestra/chamger-orchestra-view)
 and the PHP module. The Symfony configuration key remains `chamber_orchestra_view`.
 
@@ -83,9 +83,9 @@ rows use exact keys. The native encoder rejects mismatches, references and
 invalid values before returning any fragment. PHP handles declined batches and
 reports errors. No cursor, database connection or row survives the call.
 
-## Elasticsearch in the development build
+## Elasticsearch search pages
 
-Use the matching ViewBundle checkout. Pass the full search response from
+See the [ViewBundle examples](https://github.com/chamber-orchestra/view-bundle/tree/8.2#elasticsearch-search-pages). Pass the full search response from
 `$client->search($params)->asString()` to `JsonRowProjection::elasticsearchResponse($raw, $paths)`.
 For totals, facets or cursors, wrap the string in `new ElasticsearchPage($raw)`
 from `ChamberOrchestra\ViewBundle\Serializer`. Project first, then use
