@@ -13,6 +13,12 @@ A Symfony bundle that provides a **typed view layer for JSON API responses**. De
 
 Built for **Symfony 8.2** and **PHP 8.5+**, the bundle eliminates boilerplate in REST API controllers by introducing view models with automatic property binding, collection mapping, and production-ready cache warming.
 
+## 8.2.3 — Projection and JSON responses
+
+List endpoints can project authorized Doctrine rows or a dedicated PDO statement directly to JSON. Apply pagination in SQL. The PDO path consumes the statement and returns every row unless given an explicit limit. The optional native extension supports PHP 8.5 and 8.6. Direct native PDO reads on 8.5 require 8.5.12 or later.
+
+[Changes since v8.2.2](https://github.com/chamber-orchestra/view-bundle/compare/v8.2.2...v8.2.3)
+
 ## Optional native binding and JSON
 
 On PHP 8.5 and 8.6, the experimental [chamger_orchestra_view extension](ext/chamger_orchestra_view/README.md)

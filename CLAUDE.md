@@ -201,6 +201,6 @@ Short, action-oriented messages with optional bracketed scope: `[fix] ensure nul
 - Do not introduce BC breaks without explicit instruction.
 - Follow Symfony bundle versioning and deprecation practices.
 
+## Regression checks for 8.2.3
 
-
-
+Compare `JsonRowProjectionTest`, `PdoProjectionTest` and `NativeProjectionTest` with and without the extension. Cover an empty page, 20 and 100 rows, and a larger unbounded result. Keep authorization and tenant predicates in the query. Check that early exits close the cursor.
